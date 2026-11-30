@@ -56,8 +56,9 @@ function refBeforeCaret(text: string, caret: number) {
 }
 
 function suggestionsFor(refs: CalcRef[], query: string) {
-  const starts = refs.filter((r) => r.key.startsWith(query))
-  const list = starts.length > 0 ? starts : refs.filter((r) => r.key.includes(query))
+  const shown = refs.filter((r) => !r.hidden)
+  const starts = shown.filter((r) => r.key.startsWith(query))
+  const list = starts.length > 0 ? starts : shown.filter((r) => r.key.includes(query))
   // Primeiro o nível que está sendo digitado (emprestimo.pedro antes de emprestimo.pedro.lucas).
   return list.sort((a, b) => a.key.split(".").length - b.key.split(".").length).slice(0, 8)
 }

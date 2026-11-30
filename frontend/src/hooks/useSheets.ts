@@ -32,7 +32,8 @@ export function useSheetMutations() {
   return { create, update, remove }
 }
 
-export type CalcRef = { key: string; value: number; hint: string }
+/** `hidden`: continua valendo nas contas já escritas, mas não aparece nas sugestões (empréstimo quitado). */
+export type CalcRef = { key: string; value: number; hint: string; hidden?: boolean }
 
 /** Nomes do sistema que viram @referências nas folhas, com o valor de agora. */
 export function useCalcRefs(): CalcRef[] {
@@ -46,8 +47,9 @@ export function useCalcRefs(): CalcRef[] {
   return useMemo(() => {
     const refs: CalcRef[] = []
     // Nos dados de outra pessoa, o que ela não mostrou chega sem valor: melhor sem @ do que um 0 falso.
+    let hidden = false
     const add = (key: string, value: number | undefined, hint: string) => {
-      if (value != null) refs.push({ key, value, hint })
+      if (value != null) refs.push({ key, value, hint, ...(hidden && { hidden }) })
     }
     // Dois empréstimos para o mesmo "Pedro" viram pedro e pedro_2.
     const unique = (base: string, used: Set<string>) => {
@@ -80,6 +82,7 @@ export function useCalcRefs(): CalcRef[] {
 
     const usedLoans = new Set<string>()
     for (const loan of loans ?? []) {
+      hidden = loan.status === "paid"
       const base = `emprestimo.${unique(slug(loan.borrower), usedLoans)}`
       add(base, loan.amount, `emprestado para ${loan.borrower}`)
       add(`${base}.recebe`, loan.total_to_receive, `total a receber de ${loan.borrower}`)
@@ -101,6 +104,7 @@ export function useCalcRefs(): CalcRef[] {
         if (p.commission > 0) add(`${base}.comissao.${name}`, p.commission, `comissão por mês de ${p.name}`)
       }
     }
+    hidden = false
     if (market) {
       add("carteira", market.portfolio.value_brl, "minha carteira no Mercado, em R$")
       for (const s of market.symbols) {
