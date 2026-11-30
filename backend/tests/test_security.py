@@ -89,18 +89,28 @@ def test_nao_apaga_ativo_que_esta_no_historico(client, db, make_position):
     assert client.delete(f"/api/playlists/{obra.id}").status_code == 400
 
 
-def test_lancamento_do_mercado_so_sai_pelo_mercado(client, db, make_account):
+def test_lancamento_do_mercado_apagado_pelo_caixa_leva_a_compra(client, db, make_account):
     conta = make_account(initial=1000)
     tx = _tx(client, conta).get_json()
+    venda = _tx(client, conta, type="income").get_json()
     symbol = MarketSymbol(code="X", kind="stock", provider_id="X", name="x", currency="BRL")
     db.session.add(symbol)
     db.session.flush()
     db.session.add(MarketTrade(symbol_id=symbol.id, side="buy", date=date.today(),
                                quantity=1, price=10, fx_rate=1, transaction_id=tx["id"], account_id=conta.id))
+    db.session.add(MarketTrade(symbol_id=symbol.id, side="sell", date=date.today(),
+                               quantity=1, price=10, fx_rate=1, transaction_id=venda["id"], account_id=conta.id))
     db.session.commit()
-
-    assert client.delete(f"/api/transactions/{tx['id']}").status_code == 400
     assert client.delete(f"/api/accounts/{conta.id}").status_code == 400
+
+    resposta = client.delete(f"/api/transactions/{tx['id']}")
+    assert resposta.status_code == 400 and "Apague a venda antes" in resposta.get_json()["error"]
+    assert MarketTrade.query.count() == 2
+
+    assert client.delete(f"/api/transactions/{venda['id']}").status_code == 204
+    assert client.delete(f"/api/transactions/{tx['id']}").status_code == 204
+    assert MarketTrade.query.count() == 0
+    assert client.get("/api/transactions").get_json()["total"] == 0
 
 
 def test_codigo_do_mercado_invalido_nem_sai_para_a_internet(client):

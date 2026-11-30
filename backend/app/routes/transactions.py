@@ -78,12 +78,26 @@ def _mark_origins(items):
     for repayment in LoanRepayment.query.filter(
         LoanRepayment.transaction_id.in_(ids) | LoanRepayment.partner_transaction_id.in_(ids)
     ):
-        origin = {"kind": "loan", "label": f"do empréstimo de {repayment.loan.borrower}", "link": "/emprestimos"}
-        origins[repayment.transaction_id] = origins[repayment.partner_transaction_id] = origin
+        who = repayment.loan.borrower
+        origins[repayment.transaction_id] = {
+            "kind": "loan", "label": f"do empréstimo de {who}", "link": "/emprestimos",
+            "undo": f"Desfaz esse recebimento no empréstimo de {who}: se ele teve mais de uma parte (juros, retorno, "
+                    "multa, repasse), todas saem juntas e o empréstimo volta ao que era antes.",
+        }
+        origins[repayment.partner_transaction_id] = {
+            "kind": "loan", "label": f"do empréstimo de {who}", "link": "/emprestimos",
+            "undo": f"O repasse aos sócios do empréstimo de {who} volta a ficar pendente.",
+        }
     for loan in Loan.query.filter(Loan.transaction_id.in_(ids)):
-        origins[loan.transaction_id] = {"kind": "loan", "label": f"saída do empréstimo de {loan.borrower}", "link": "/emprestimos"}
+        origins[loan.transaction_id] = {
+            "kind": "loan", "label": f"saída do empréstimo de {loan.borrower}", "link": "/emprestimos",
+            "undo": f"O empréstimo de {loan.borrower} continua, só deixa de ter a saída no caixa.",
+        }
     for trade in MarketTrade.query.filter(MarketTrade.transaction_id.in_(ids)):
-        origins[trade.transaction_id] = {"kind": "market", "label": f"do Mercado ({trade.symbol.code})", "link": "/mercado"}
+        origins[trade.transaction_id] = {
+            "kind": "market", "label": f"do Mercado ({trade.symbol.code})", "link": "/mercado",
+            "undo": f"Apaga também a {'compra' if trade.side == 'buy' else 'venda'} de {trade.symbol.code} no Mercado.",
+        }
     for item in items:
         item["origin"] = origins.get(item["id"])
 
@@ -307,18 +321,20 @@ def update_transaction(transaction_id):
 
 @transactions_bp.delete("/<int:transaction_id>")
 def delete_transaction(transaction_id):
+    from app.models.market import MarketTrade
+    from app.routes.loans import undo_from_cash
+    from app.routes.market import remove_trade
+
     transaction = db.get_or_404(Transaction, transaction_id)
 
-    # Apagar solto tiraria o dinheiro do caixa e o registro de origem
-    # continuaria contando, e o valor sumiria sem rastro.
-    origin = _generated_by(transaction_id)
-    if origin:
-        return jsonify({"error": origin}), 400
-
-    # Uma ponta sozinha deixaria o dinheiro sumir de um lado e aparecer no outro.
-    if transaction.transfer_group is not None:
-        Transaction.query.filter_by(transfer_group=transaction.transfer_group).delete()
-    else:
-        db.session.delete(transaction)
+    trade = MarketTrade.query.filter_by(transaction_id=transaction_id).first()
+    if trade:
+        remove_trade(trade)
+    elif not undo_from_cash(transaction_id):
+        # Uma ponta sozinha deixaria o dinheiro sumir de um lado e aparecer no outro.
+        if transaction.transfer_group is not None:
+            Transaction.query.filter_by(transfer_group=transaction.transfer_group).delete()
+        else:
+            db.session.delete(transaction)
     db.session.commit()
     return "", 204

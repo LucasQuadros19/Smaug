@@ -14,3 +14,8 @@ export function matchesFilter(loan: Loan, filter: LoanFilter) {
   if (filter === "paid") return loan.status === "paid"
   return true
 }
+
+/** Empréstimo só de juros: o que mais se recebe é o juros do mês, então ele é o botão principal. */
+export function interestFirst(loan: Loan) {
+  return loan.schedule !== "installments" && loan.monthly_interest > 0
+}

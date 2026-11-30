@@ -1,5 +1,6 @@
 import { useState } from "react"
 import clsx from "clsx"
+import { Trash2 } from "lucide-react"
 import { Button } from "../ui/Button"
 import { Input, Label, Select } from "../ui/Input"
 import { useAccounts } from "../../hooks/useAccounts"
@@ -36,12 +37,14 @@ export function TransactionForm({
   lockedPlaylistId,
   onSubmit,
   onCancel,
+  onDelete,
   submitting,
 }: {
   initial?: Transaction
   lockedPlaylistId?: number
   onSubmit: (data: TransactionInput) => void
   onCancel: () => void
+  onDelete?: () => void
   submitting: boolean
 }) {
   const [type, setType] = useState<TransactionType>(initial?.type ?? "expense")
@@ -289,6 +292,11 @@ export function TransactionForm({
       </div>
 
       <div className="flex justify-end gap-2 pt-2">
+        {initial && onDelete && (
+          <Button type="button" variant="ghost" onClick={onDelete} className="mr-auto text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/10">
+            <Trash2 size={15} /> Excluir
+          </Button>
+        )}
         <Button type="button" variant="secondary" onClick={onCancel}>
           Cancelar
         </Button>

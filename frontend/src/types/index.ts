@@ -167,7 +167,7 @@ export interface Transaction {
   account_name: string | null
   playlist: Playlist | null
   /** Criado por outra tela (empréstimo, Mercado): o valor só muda por lá. Só vem na lista de Transações. */
-  origin?: { kind: "loan" | "market"; label: string; link: string } | null
+  origin?: { kind: "loan" | "market"; label: string; link: string; undo?: string } | null
   /** Parte de um Aportei/Vendi/Transferir da planilha: não é receita nem despesa, e sai junto com a outra ponta. */
   transfer: boolean
   created_at: string

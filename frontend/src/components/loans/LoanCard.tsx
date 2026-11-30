@@ -4,6 +4,7 @@ import { Button } from "../ui/Button"
 import { Card } from "../ui/Card"
 import { formatCurrency, formatDate, todayISO } from "../../lib/format"
 import { printLoanReceipt } from "../../lib/receipt"
+import { interestFirst } from "../../lib/loanFilters"
 import { LoanBars } from "./LoanBars"
 import type { RepaymentMode } from "./RepaymentForm"
 import type { Loan, LoanRepayment, LoanStatus } from "../../types"
@@ -151,15 +152,27 @@ export function LoanCard({
 
       {loan.status !== "paid" && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={() => onReceive("interest")} className="py-1.5 text-xs" disabled={loan.monthly_interest <= 0}>
-            Recebi só os juros
-          </Button>
+          {interestFirst(loan) ? (
+            <Button variant="secondary" onClick={() => onReceive("full")} className="py-1.5 text-xs">
+              Recebi
+            </Button>
+          ) : (
+            <Button variant="secondary" onClick={() => onReceive("interest")} className="py-1.5 text-xs" disabled={loan.monthly_interest <= 0}>
+              Recebi juros
+            </Button>
+          )}
           <Button variant="secondary" onClick={onPostpone} className="py-1.5 text-xs">
             <CalendarClock size={14} /> Adiar
           </Button>
-          <Button onClick={() => onReceive("full")} className="py-1.5 text-xs">
-            {loan.schedule === "installments" && loan.next_payment.month < loan.months ? "Recebi a parcela" : "Recebi"}
-          </Button>
+          {interestFirst(loan) ? (
+            <Button onClick={() => onReceive("interest")} className="py-1.5 text-xs">
+              Recebi juros
+            </Button>
+          ) : (
+            <Button onClick={() => onReceive("full")} className="py-1.5 text-xs">
+              {loan.schedule === "installments" && loan.next_payment.month < loan.months ? "Recebi a parcela" : "Recebi"}
+            </Button>
+          )}
           <span className="text-xs text-slate-400">
             Próximo: {formatCurrency(loan.next_payment.interest + loan.next_payment.principal)}
             {loan.next_payment.principal > 0 && loan.next_payment.interest > 0 && " (principal + juros)"}

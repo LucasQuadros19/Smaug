@@ -109,15 +109,19 @@ def test_posicao_do_mercado_nao_apaga_com_codigos(client, db, make_account, monk
     assert resposta.status_code == 400 and "Mercado" in resposta.get_json()["error"]
 
 
-def test_lancamento_gerado_explica_onde_desfazer(client, make_account):
+def test_apagar_saida_do_emprestimo_pelo_caixa_mantem_o_emprestimo(client, make_account, summary):
     conta = make_account(initial=5_000)
     client.post(
         "/api/loans",
         json={"borrower": "Ana", "amount": 100, "start_date": "2026-10-01", "outflow": {"account_id": conta.id, "amount": 100}},
     )
     tx = client.get("/api/transactions").get_json()["items"][0]
-    resposta = client.delete(f"/api/transactions/{tx['id']}")
-    assert resposta.status_code == 400 and "Empréstimos" in resposta.get_json()["error"]
+    assert "continua" in tx["origin"]["undo"]
+    assert client.delete(f"/api/transactions/{tx['id']}").status_code == 204
+    assert client.get("/api/transactions").get_json()["total"] == 0
+    assert summary()["total_balance"] == 5_000
+    loan = client.get("/api/loans").get_json()[0]
+    assert loan["borrower"] == "Ana" and loan["outflow"] is None
 
 
 def test_recorrente_apagada_deixa_o_que_ja_gerou(client, make_account):

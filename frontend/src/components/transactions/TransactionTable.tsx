@@ -71,7 +71,7 @@ export function TransactionTable({
                 {formatCurrency(tx.amount)}
               </td>
               <td className="px-5 py-3">
-                <div className="flex justify-end gap-1 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">
+                <div className="flex justify-end gap-1">
                   <button
                     onClick={() => onEdit(tx)}
                     aria-label="Editar lançamento"
@@ -79,25 +79,24 @@ export function TransactionTable({
                   >
                     <Pencil size={15} />
                   </button>
-                  {tx.origin ? (
-                    // Veio de outra tela: o valor e a exclusão ficam por lá.
+                  {tx.origin && (
                     <Link
                       to={tx.origin.link}
-                      title={`Para mudar o valor ou apagar, vá em ${tx.origin.kind === "loan" ? "Empréstimos" : "Mercado"}`}
+                      title={`Abrir ${tx.origin.kind === "loan" ? "Empréstimos" : "Mercado"}`}
                       aria-label={`Abrir ${tx.origin.kind === "loan" ? "Empréstimos" : "Mercado"}`}
                       className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-white/5 dark:hover:text-indigo-400"
                     >
                       <ArrowUpRight size={15} />
                     </Link>
-                  ) : (
-                    <button
-                      onClick={() => onDelete(tx)}
-                      aria-label="Excluir lançamento"
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
-                    >
-                      <Trash2 size={15} />
-                    </button>
                   )}
+                  <button
+                    onClick={() => onDelete(tx)}
+                    aria-label="Excluir lançamento"
+                    title="Excluir lançamento"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+                  >
+                    <Trash2 size={15} />
+                  </button>
                 </div>
               </td>
             </tr>

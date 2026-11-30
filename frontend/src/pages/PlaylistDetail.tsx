@@ -82,6 +82,7 @@ export function PlaylistDetail() {
       message: `"${tx.description}" sai do caixa.`,
       consequences: [
         `O saldo da conta ${tx.type === "income" ? "diminui" : "aumenta"} e o valor desta posição muda.`,
+        ...(tx.origin?.undo ? [tx.origin.undo] : []),
         ...(tx.transfer ? ["Faz parte de um Aportei/Vendi/Transferir da planilha: a outra ponta sai junto."] : []),
       ],
       action: () => remove.mutateAsync(tx.id),
@@ -262,6 +263,7 @@ export function PlaylistDetail() {
           lockedPlaylistId={playlist.id}
           onSubmit={handleSubmitTx}
           onCancel={() => setTxModalOpen(false)}
+          onDelete={editingTx ? () => { setTxModalOpen(false); handleDeleteTx(editingTx) } : undefined}
           submitting={create.isPending || update.isPending}
         />
       </Modal>

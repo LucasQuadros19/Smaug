@@ -88,9 +88,9 @@ def test_conta_pode_ficar_negativa(client, cenario, summary):
     assert summary()["total_balance"] == -4_900
 
 
-def test_nao_apaga_transacao_amarrada_a_um_recebimento(client, make_account, make_position):
+def test_apagar_recebimento_pelo_caixa_desfaz_no_emprestimo(client, make_account, make_position):
     """Regressão: apagar por fora tirava o dinheiro do caixa mas o recebimento
-    continuava abatendo o empréstimo — o valor sumia sem deixar rastro."""
+    continuava abatendo o empréstimo. Agora o recebimento sai junto."""
     conta = make_account(initial=0)
     make_position(name="empréstimo", opening=0, auto_source="loans")
 
@@ -112,15 +112,13 @@ def test_nao_apaga_transacao_amarrada_a_um_recebimento(client, make_account, mak
     transacoes = client.get("/api/transactions").get_json()["items"]
     assert len(transacoes) == 1
 
-    response = client.delete(f"/api/transactions/{transacoes[0]['id']}")
-    assert response.status_code == 400
-    assert "Empréstimos" in response.get_json()["error"]
+    assert client.delete(f"/api/transactions/{transacoes[0]['id']}").status_code == 204
 
-    # Nada mudou: o dinheiro continua lá e o empréstimo consistente.
-    assert client.get("/api/transactions").get_json()["total"] == 1
+    assert client.get("/api/transactions").get_json()["total"] == 0
     loan = client.get("/api/loans").get_json()[0]
-    assert loan["my_repaid"] == 5_000
-    assert loan["my_outstanding"] == 5_000
+    assert loan["my_repaid"] == 0
+    assert loan["my_outstanding"] == 10_000
+    assert loan["repayments"] == []
 
 
 def test_apagar_emprestimo_desfaz_o_caixa(client, make_account, make_position, summary):

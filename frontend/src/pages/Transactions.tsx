@@ -68,9 +68,8 @@ export function Transactions() {
       ),
       consequences: [
         `O saldo da conta ${tx.type === "income" ? "diminui" : "aumenta"} ${formatCurrency(tx.amount)}.`,
-        tx.transfer
-          ? "Faz parte de um Aportei/Vendi/Transferir da planilha: a outra ponta sai junto."
-          : "Lançamentos que vieram de empréstimo ou do Mercado só saem por lá — o sistema avisa.",
+        ...(tx.origin?.undo ? [tx.origin.undo] : []),
+        ...(tx.transfer ? ["Faz parte de um Aportei/Vendi/Transferir da planilha: a outra ponta sai junto."] : []),
       ],
       action: () => remove.mutateAsync(tx.id),
       done: "Lançamento excluído",
@@ -140,6 +139,7 @@ export function Transactions() {
           initial={editing}
           onSubmit={handleSubmit}
           onCancel={() => setModalOpen(false)}
+          onDelete={editing ? () => { setModalOpen(false); handleDelete(editing) } : undefined}
           submitting={create.isPending || update.isPending}
         />
       </Modal>

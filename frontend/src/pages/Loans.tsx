@@ -238,7 +238,7 @@ export function Loans() {
                 loans={shown}
                 expanded={expanded}
                 onToggle={(id) => setExpanded(expanded === id ? null : id)}
-                onReceive={(loan) => openRepayment(loan, "full")}
+                onReceive={openRepayment}
                 renderDetail={(loan) => <LoanCard loan={loan} {...cardActions(loan)} />}
               />
             )}
@@ -263,7 +263,7 @@ export function Loans() {
       <Modal
         open={modal === "repayment"}
         onClose={() => setModal(null)}
-        title={`${settling?.mode === "interest" ? "Recebi só os juros" : "Recebi"} · ${settling?.loan.borrower ?? ""}`}
+        title={`${settling?.mode === "interest" ? "Recebi juros" : "Recebi"} · ${settling?.loan.borrower ?? ""}`}
         error={error}
       >
         {settling && (

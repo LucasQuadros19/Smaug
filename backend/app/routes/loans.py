@@ -400,16 +400,66 @@ def delete_repayment(loan_id, repayment_id):
     if repayment.event_id is not None:
         return jsonify({"error": "Esse recebimento é desfeito inteiro, pelo histórico do empréstimo"}), 400
 
+    _remove_loose_repayment(loan, repayment)
+    db.session.commit()
+    return jsonify(loan.to_dict())
+
+
+def _remove_loose_repayment(loan, repayment):
     _drop_repayment_transactions(repayment)
     loan.repayments.remove(repayment)
     db.session.flush()
-
     # Reabre o empréstimo se voltou a ter saldo.
     if loan.status == "paid" and not loan.mine_is_back:
         loan.status = "active"
 
-    db.session.commit()
-    return jsonify(loan.to_dict())
+
+def _undo_event(loan, event):
+    for repayment in list(event.parts):
+        _drop_repayment_transactions(repayment)
+        loan.repayments.remove(repayment)
+    if event.charged:
+        loan.months_charged -= 1
+    loan.due_date = event.due_before
+    loan.months = event.months_before
+    loan.status = event.status_before
+    loan.events.remove(event)
+
+
+def undo_from_cash(transaction_id):
+    """Apagar pelo Caixa um lançamento do empréstimo desfaz o que o criou. False se não é de empréstimo.
+
+    Recebimento: desfaz o passo inteiro (todas as partes), só se for o mais recente.
+    Repasse aos sócios: volta a ficar pendente. Saída do empréstimo: o empréstimo fica, sem saída no caixa.
+    """
+    from app.models.transaction import Transaction
+
+    repayment = LoanRepayment.query.filter(
+        (LoanRepayment.transaction_id == transaction_id)
+        | (LoanRepayment.partner_transaction_id == transaction_id)
+    ).first()
+    if repayment:
+        loan = repayment.loan
+        if repayment.partner_transaction_id == transaction_id:
+            repayment.partner_transaction_id = None
+            repayment.partners_settled = False
+            db.session.flush()
+            db.session.delete(db.session.get(Transaction, transaction_id))
+        elif repayment.event is None:
+            _remove_loose_repayment(loan, repayment)
+        elif loan.events[-1].id != repayment.event_id:
+            raise BadRequest(
+                f"Esse recebimento de {loan.borrower} não é o último passo do empréstimo. "
+                "Apague antes os recebimentos/adiamentos mais recentes dele (ou desfaça em Empréstimos, no Histórico)."
+            )
+        else:
+            _undo_event(loan, repayment.event)
+        return True
+    loan = Loan.query.filter_by(transaction_id=transaction_id).first()
+    if loan:
+        _set_outflow(loan, None)
+        return True
+    return False
 
 
 @loans_bp.post("/<int:loan_id>/postpone")
@@ -447,15 +497,7 @@ def undo_event(loan_id, event_id):
     if loan.events and loan.events[-1].id != event.id:
         return jsonify({"error": "Desfaça primeiro o passo mais recente"}), 400
 
-    for repayment in list(event.parts):
-        _drop_repayment_transactions(repayment)
-        loan.repayments.remove(repayment)
-    if event.charged:
-        loan.months_charged -= 1
-    loan.due_date = event.due_before
-    loan.months = event.months_before
-    loan.status = event.status_before
-    loan.events.remove(event)
+    _undo_event(loan, event)
     db.session.commit()
     return jsonify(loan.to_dict())
 

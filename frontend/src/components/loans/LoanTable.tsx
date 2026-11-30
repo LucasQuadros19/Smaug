@@ -3,7 +3,8 @@ import { ChevronRight } from "lucide-react"
 import clsx from "clsx"
 import { Button } from "../ui/Button"
 import { formatCurrency, formatDate, todayISO } from "../../lib/format"
-import { isLate } from "../../lib/loanFilters"
+import { interestFirst, isLate } from "../../lib/loanFilters"
+import type { RepaymentMode } from "./RepaymentForm"
 import type { Loan } from "../../types"
 
 function daysLate(loan: Loan) {
@@ -31,7 +32,7 @@ export function LoanTable({
   loans: Loan[]
   expanded: number | null
   onToggle: (id: number) => void
-  onReceive: (loan: Loan) => void
+  onReceive: (loan: Loan, mode: RepaymentMode) => void
   renderDetail: (loan: Loan) => ReactNode
 }) {
   return (
@@ -111,8 +112,12 @@ export function LoanTable({
                   </td>
                   <td className="px-3 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                     {loan.status !== "paid" && (
-                      <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => onReceive(loan)}>
-                        Recebi
+                      <Button
+                        variant="secondary"
+                        className="px-2.5 py-1 text-xs"
+                        onClick={() => onReceive(loan, interestFirst(loan) ? "interest" : "full")}
+                      >
+                        {interestFirst(loan) ? "Recebi juros" : "Recebi"}
                       </Button>
                     )}
                   </td>

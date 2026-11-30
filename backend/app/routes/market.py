@@ -10,6 +10,7 @@ from datetime import date
 from decimal import Decimal
 
 from flask import Blueprint, g, jsonify, request
+from werkzeug.exceptions import BadRequest
 from sqlalchemy.orm import selectinload
 
 from app.extensions import db
@@ -242,7 +243,12 @@ def add_trade():
 
 @market_bp.delete("/trades/<int:trade_id>")
 def delete_trade(trade_id):
-    trade = db.get_or_404(MarketTrade, trade_id)
+    remove_trade(db.get_or_404(MarketTrade, trade_id))
+    db.session.commit()
+    return "", 204
+
+
+def remove_trade(trade):
     # Sem esta compra, alguma venda depois dela ficaria vendendo o que não existia.
     if trade.side == "buy":
         running = Decimal(0)
@@ -250,11 +256,9 @@ def delete_trade(trade_id):
             if other.id != trade.id:
                 running += other.quantity if other.side == "buy" else -other.quantity
                 if running < 0:
-                    return jsonify({"error": "Uma venda depois desta compra ficaria sem o que vender. Apague a venda antes."}), 400
+                    raise BadRequest(f"Uma venda de {trade.symbol.code} depois desta compra ficaria sem o que vender. Apague a venda antes.")
     _drop_transactions([trade])
     db.session.delete(trade)
-    db.session.commit()
-    return "", 204
 
 
 @market_bp.get("/symbols/<int:symbol_id>/history")
