@@ -19,6 +19,17 @@ export function Toaster() {
         >
           {t.tone === "error" ? <XCircle size={16} className="mt-0.5 shrink-0" /> : <CheckCircle2 size={16} className="mt-0.5 shrink-0" />}
           <span className="flex-1">{t.message}</span>
+          {t.action && (
+            <button
+              onClick={() => {
+                dismiss(t.id)
+                t.action?.run()
+              }}
+              className="shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold underline-offset-2 hover:underline"
+            >
+              {t.action.label}
+            </button>
+          )}
           <button onClick={() => dismiss(t.id)} aria-label="Fechar aviso" className="shrink-0 opacity-60 hover:opacity-100">
             <X size={14} />
           </button>

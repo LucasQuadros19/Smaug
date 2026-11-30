@@ -1,19 +1,20 @@
 import { useSyncExternalStore } from "react"
 
 /** Avisos curtos no canto da tela: "Transação excluída", ou o erro de uma ação que não tem janela própria. */
-export type Toast = { id: number; message: string; tone: "success" | "error" }
+export type ToastAction = { label: string; run: () => void }
+export type Toast = { id: number; message: string; tone: "success" | "error"; action?: ToastAction }
 
 let toasts: Toast[] = []
 let nextId = 1
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((listener) => listener())
 
-export function toast(message: string, tone: Toast["tone"] = "success") {
-  const item = { id: nextId++, message, tone }
+export function toast(message: string, tone: Toast["tone"] = "success", action?: ToastAction) {
+  const item = { id: nextId++, message, tone, action }
   toasts = [...toasts, item]
   emit()
-  // Erro fica mais tempo: dá para ler o motivo.
-  setTimeout(() => dismiss(item.id), tone === "error" ? 7000 : 3500)
+  // Erro e aviso com "Desfazer" ficam mais tempo: dá para ler e reagir.
+  setTimeout(() => dismiss(item.id), action ? 15000 : tone === "error" ? 7000 : 3500)
 }
 
 export function dismiss(id: number) {
