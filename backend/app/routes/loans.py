@@ -64,6 +64,9 @@ def list_loans():
     if status:
         query = query.filter_by(status=status)
     loans = query.order_by(Loan.start_date.desc(), Loan.id.desc()).all()
+    if loans:
+        _linked_position_id()
+        db.session.commit()
     return jsonify([loan.to_dict() for loan in loans])
 
 
@@ -169,11 +172,10 @@ def update_loan(loan_id):
 
 
 def _linked_position_id():
-    """A posição que espelha os empréstimos, se existir."""
-    from app.models.playlist import Playlist
+    """A posição que espelha os empréstimos (criada ou ligada sozinha)."""
+    from app.services.auto_value_service import loans_position
 
-    linked = Playlist.query.filter_by(auto_source="loans").first()
-    return linked.id if linked else None
+    return loans_position().id
 
 
 def _repasse_category_id():
@@ -194,15 +196,16 @@ def _repasse_category_id():
 def _partner_expense(repayment, loan, account_id):
     """Lançamento de saída do repasse ao sócio.
 
-    Sem playlist: é dinheiro saindo de verdade da conta. Mas também não é
-    despesa sua — por isso vai na categoria "Repasse", com descrição explícita.
+    Não é despesa sua — vai na categoria "Repasse", com descrição explícita.
+    O repasse de principal passa pela posição dos empréstimos, como o retorno
+    dele: entrou e saiu, sem virar receita nem gasto.
     """
     from app.models.transaction import Transaction
 
     return Transaction(
         account_id=account_id,
         category_id=_repasse_category_id(),
-        playlist_id=None,
+        playlist_id=_linked_position_id() if repayment.kind == "principal" else None,
         description=f"Repasse a sócios - {loan.borrower}",
         amount=repayment.partners_share,
         type="expense",
@@ -348,7 +351,10 @@ def create_repayment(loan_id):
 
 @loans_bp.post("/<int:loan_id>/repayments/<int:repayment_id>/settle-partners")
 def settle_partners(loan_id, repayment_id):
-    """Marca que o dinheiro dos sócios foi repassado e tira do caixa."""
+    """Marca que o dinheiro dos sócios foi repassado e tira do caixa.
+
+    Com `outside`: já foi repassado por fora (o caixa já está certo), só marca.
+    """
     loan = db.get_or_404(Loan, loan_id)
     repayment = LoanRepayment.query.filter_by(id=repayment_id, loan_id=loan.id).first_or_404()
 
@@ -358,6 +364,10 @@ def settle_partners(loan_id, repayment_id):
         return jsonify({"error": "Não há parte de sócios nesse recebimento"}), 400
 
     data = request.get_json(silent=True) or {}
+    if data.get("outside"):
+        repayment.partners_settled = True
+        db.session.commit()
+        return jsonify(loan.to_dict())
     account_id = data.get("account_id") or repayment.account_id
     if not account_id:
         return jsonify({"error": "Informe a conta de onde saiu o repasse"}), 400

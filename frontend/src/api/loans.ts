@@ -52,11 +52,8 @@ export type PostponeInput = {
 export const loansApi = {
   addRepayment: (loanId: number, data: RepaymentInput) =>
     api.post<Loan>(`/loans/${loanId}/repayments`, data),
-  settlePartners: (loanId: number, repaymentId: number, accountId?: number) =>
-    api
-      .post<Loan>(`/loans/${loanId}/repayments/${repaymentId}/settle-partners`, {
-        account_id: accountId,
-      }),
+  settlePartners: (loanId: number, repaymentId: number, outside = false) =>
+    api.post<Loan>(`/loans/${loanId}/repayments/${repaymentId}/settle-partners`, { outside }),
   postpone: (loanId: number, data: PostponeInput) => api.post<Loan>(`/loans/${loanId}/postpone`, data),
   undoEvent: (loanId: number, eventId: number) => api.delete<Loan>(`/loans/${loanId}/events/${eventId}`),
   removeRepayment: (loanId: number, repaymentId: number) =>

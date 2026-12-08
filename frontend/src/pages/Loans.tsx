@@ -16,7 +16,7 @@ import { useFormSubmit } from "../hooks/useFormSubmit"
 import { formatCurrency, formatDate, isoDate, todayISO } from "../lib/format"
 import { toast, toastError } from "../lib/toast"
 import { useConfirm } from "../components/ui/ConfirmDialog"
-import type { Loan } from "../types"
+import type { Loan, LoanRepayment } from "../types"
 import type { LoanInput } from "../api/loans"
 
 export function Loans() {
@@ -159,6 +159,20 @@ export function Loans() {
     const last = l.events[l.events.length - 1]
     return l.status === "paid" && last?.kind === "receipt" && last.date >= weekAgo && last.date <= today
   })
+  // Dinheiro de sócio que voltou e não foi marcado como repassado, inclusive de empréstimo quitado.
+  const pendingPartners = (loans ?? []).flatMap((loan) =>
+    loan.repayments.filter((r) => r.partners_share > 0 && !r.partners_settled).map((part) => ({ loan, part })),
+  )
+  const settledOutside = (loan: Loan, part: LoanRepayment) =>
+    ask({
+      title: "Já tinha repassado?",
+      message: `Marca os ${formatCurrency(part.partners_share)} do sócio (${loan.borrower}, ${formatDate(part.date)}) como repassados.`,
+      consequences: ["Não lança nada no Caixa: use quando o sócio já recebeu e o saldo da conta já está certo."],
+      confirmLabel: "Marcar como repassado",
+      tone: "default",
+      action: () => settlePartners.mutateAsync({ id: loan.id, repaymentId: part.id, outside: true }),
+      done: "Repasse marcado",
+    })
   const term = search.trim().toLowerCase()
   const shown = (loans ?? []).filter((l) => matchesFilter(l, filter) && (!term || l.borrower.toLowerCase().includes(term)))
 
@@ -217,6 +231,30 @@ export function Loans() {
           </Card>
         ) : (
           <section className="space-y-3">
+            {pendingPartners.length > 0 && (
+              <Card className="space-y-2 border-amber-500/30 py-3">
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                  Dinheiro de sócio esperando repasse · fica fora do seu patrimônio até ser marcado
+                </p>
+                {pendingPartners.map(({ loan, part }) => (
+                  <div key={part.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <span className="font-medium text-slate-800 dark:text-slate-100">{loan.borrower}</span>
+                    <span className="text-slate-500 dark:text-slate-400">
+                      {formatCurrency(part.partners_share)} do sócio, recebido em {formatDate(part.date)}
+                      {loan.status === "paid" && " · quitado"}
+                    </span>
+                    <span className="ml-auto flex gap-2">
+                      <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => settledOutside(loan, part)}>
+                        Já repassei (não mexe no caixa)
+                      </Button>
+                      <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => cardActions(loan).onSettlePartners(part.id)}>
+                        Repassar agora
+                      </Button>
+                    </span>
+                  </div>
+                ))}
+              </Card>
+            )}
             {recentlyPaid.length > 0 && filter !== "paid" && (
               <Card className="space-y-2 py-3">
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Quitados nos últimos 7 dias · foi engano? Dá para desfazer</p>

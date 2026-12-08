@@ -145,14 +145,15 @@ def get_summary(month: date, granularity: str = "monthly", compact: bool = False
     # "Aportado" inclui o que já era seu (opening_value) mais o que saiu do caixa.
     # Em ativo de valor declarado o que sai é custo (gasolina), não aporte: só o
     # valor declarado conta, senão abastecer pareceria investir na moto.
-    # Posição ligada a outra tela: o valor já é o de lá; aportado é só o que saiu das contas.
+    # Ligada a outra tela (Empréstimos, Mercado): o que está aplicado é o valor de lá, e o que
+    # já voltou fica na tela dela; os lançamentos só mostram o dinheiro passando.
     total_invested = sum(
-        p["total_out"] if p["auto_source"]
+        (p["outstanding"] or 0) if p["auto_source"]
         else p["opening_value"] + (0 if p["value_mode"] == "declarado" else p["total_out"])
         for p in asset_playlists
     )
     total_returned = sum(
-        0 if p["value_mode"] == "declarado" else p["total_in"] for p in asset_playlists
+        0 if p["auto_source"] or p["value_mode"] == "declarado" else p["total_in"] for p in asset_playlists
     )
     asset_summary = {
         "total_invested": total_invested,

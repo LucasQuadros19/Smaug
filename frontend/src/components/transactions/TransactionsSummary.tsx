@@ -1,28 +1,13 @@
 import { Card } from "../ui/Card"
 import { formatCurrency } from "../../lib/format"
-import type { Transaction } from "../../types"
 
+/** Somas de todo o filtro (vindas do servidor), não só da página visível. */
 export function TransactionsSummary({
-  transactions,
-  totals,
+  totals = { income: 0, expense: 0, transfers: 0 },
 }: {
-  transactions: Transaction[]
-  /** Somas de todo o filtro (vindas do servidor), não só da página visível. */
-  totals?: { income: number; expense: number }
+  totals?: { income: number; expense: number; transfers: number }
 }) {
-  const income = totals
-    ? totals.income
-    : transactions
-        .filter((t) => t.type === "income" && !t.playlist)
-        .reduce((sum, t) => sum + t.amount, 0)
-  const expense = totals
-    ? totals.expense
-    : transactions
-        .filter((t) => t.type === "expense" && !t.playlist)
-        .reduce((sum, t) => sum + t.amount, 0)
-  const transfers = transactions
-    .filter((t) => t.playlist)
-    .reduce((sum, t) => sum + (t.type === "income" ? t.amount : -t.amount), 0)
+  const { income, expense, transfers } = totals
 
   return (
     <Card className="flex flex-wrap gap-6">

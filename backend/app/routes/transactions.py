@@ -161,15 +161,17 @@ def list_transactions():
 
     # Totais de TODAS as linhas do filtro, não só da página — senão o resumo
     # da tela mudaria conforme você navega.
-    totals = dict(
-        _apply_filters(db.session.query(Transaction.type, func.sum(Transaction.amount)))
-        .group_by(Transaction.type)
+    linked = Transaction.playlist_id.isnot(None)
+    totals = {"income": 0.0, "expense": 0.0, "transfers": 0.0}
+    for tx_type, in_playlist, total in (
+        _apply_filters(db.session.query(Transaction.type, linked, func.sum(Transaction.amount)))
+        .group_by(Transaction.type, linked)
         .all()
-    )
-    result["totals"] = {
-        "income": float(totals.get("income") or 0),
-        "expense": float(totals.get("expense") or 0),
-    }
+    ):
+        totals[tx_type] += float(total or 0)
+        if in_playlist:
+            totals["transfers"] += float(total or 0) if tx_type == "income" else -float(total or 0)
+    result["totals"] = totals
 
     # Gasto por categoria dentro do filtro atual — permite ver "quanto foi em
     # alimentação neste período" sem precisar somar à mão.

@@ -42,8 +42,8 @@ export function useLoanMutations() {
     onSuccess: invalidate,
   })
   const settlePartners = useMutation({
-    mutationFn: ({ id, repaymentId }: { id: number; repaymentId: number }) =>
-      loansApi.settlePartners(id, repaymentId),
+    mutationFn: ({ id, repaymentId, outside }: { id: number; repaymentId: number; outside?: boolean }) =>
+      loansApi.settlePartners(id, repaymentId, outside),
     onSuccess: invalidate,
   })
   const removeRepayment = useMutation({

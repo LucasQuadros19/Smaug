@@ -175,7 +175,7 @@ export function NetWorthTable() {
             {liabilities.length > 0 && (
               <>
                 <div>
-                  <p className="text-xs text-slate-400">Total em ativos</p>
+                  <p className="text-xs text-slate-400">Contas + ativos</p>
                   <p className="text-lg font-medium text-slate-700 dark:text-slate-200">
                     {formatCurrency(latest.net_worth - liabilityTotal(latest))}
                   </p>
@@ -235,7 +235,7 @@ export function NetWorthTable() {
                   <th className="px-4 py-3 text-right font-medium">Entrada</th>
                   {liabilities.length > 0 ? (
                     <>
-                      <th className="px-4 py-3 text-right font-medium">Total em ativos</th>
+                      <th className="px-4 py-3 text-right font-medium">Contas + ativos</th>
                       <th className="px-4 py-3 text-right font-medium">Total em passivos</th>
                       <th className="px-4 py-3 text-right font-medium">Total geral</th>
                     </>

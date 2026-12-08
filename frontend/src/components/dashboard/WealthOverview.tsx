@@ -1,22 +1,33 @@
 import { Card } from "../ui/Card"
+import { getAssetOutstanding } from "../../lib/asset"
 import { formatCurrency } from "../../lib/format"
 import type { DashboardSummary } from "../../types"
 
 export function WealthOverview({ summary }: { summary: DashboardSummary }) {
   const excluded = summary.playlists_summary.filter((p) => !p.counts_in_net_worth).length
+  // Mesma divisão da Evolução: o que você marcou como passivo (moto) e as dívidas ficam à parte.
+  const passive = summary.playlists_summary.filter(
+    (p) => p.kind === "asset" && p.counts_in_net_worth && (p.as_liability || getAssetOutstanding(p).isLiability),
+  )
+  const inPassive = passive.reduce((sum, p) => {
+    const { outstanding, isLiability } = getAssetOutstanding(p)
+    return sum + (isLiability ? outstanding : Math.max(outstanding, 0))
+  }, 0)
 
   const stats: { label: string; value: number; emphasis?: boolean; hint?: string }[] = [
     {
       label: "Patrimônio total",
       value: summary.net_worth,
       emphasis: true,
-      hint: "Contas + ativos + grupos que contam",
+      hint: "Contas + ativos + passivos + grupos, menos o que é dos sócios",
     },
     { label: "Disponível em contas", value: summary.total_balance, hint: "O que sobra líquido" },
-    { label: "Em ativos", value: summary.parked_in_assets },
+    { label: "Em ativos", value: summary.parked_in_assets - inPassive },
+    ...(passive.length ? [{ label: "Em passivos", value: inPassive, hint: "O que você marcou como passivo (moto) e as dívidas" }] : []),
     { label: "Em grupos", value: summary.parked_in_playlists },
-    { label: "Aportado em ativos", value: summary.asset_summary.total_invested },
-    { label: "Recebido em ativos", value: summary.asset_summary.total_returned },
+    ...(summary.owed_to_partners > 0
+      ? [{ label: "A repassar aos sócios", value: -summary.owed_to_partners, hint: "Dinheiro de sócio na sua conta: não é seu" }]
+      : []),
   ]
 
   return (
@@ -31,9 +42,8 @@ export function WealthOverview({ summary }: { summary: DashboardSummary }) {
           </p>
         )}
       </div>
-      {/* Seis colunas só quando há largura: em 1024px sobravam 102px por número
-          e os valores saíam cortados. */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 2xl:grid-cols-6">
+      {/* Muitas colunas só quando há largura: em 1024px os valores saíam cortados. */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
         {stats.map((stat) => (
           <div key={stat.label} className="min-w-0">
             <p className="truncate text-xs text-slate-400" title={stat.hint}>

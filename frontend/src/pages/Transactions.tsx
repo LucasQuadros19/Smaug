@@ -94,7 +94,7 @@ export function Transactions() {
           <p className="text-sm text-slate-400">Carregando...</p>
         ) : (
           <>
-            <TransactionsSummary transactions={transactions} totals={result?.totals} />
+            <TransactionsSummary totals={result?.totals} />
 
             {settings.show_category_breakdown && result && result.by_category.length > 0 && (
               <CategoryBreakdownPanel

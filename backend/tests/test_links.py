@@ -165,10 +165,55 @@ def test_saida_do_emprestimo_ligado_nao_e_gasto(client, make_account, make_posit
     assert data["month_expense"] == 0
 
 
-def test_saida_sem_posicao_ligada_conta_como_gasto(client, make_account, summary):
+def test_sem_posicao_o_ativo_de_emprestimos_nasce_sozinho(client, make_account, summary):
     conta = make_account(initial=5_000)
     _emprestimo(client, conta)
+    data = summary(month="2026-10")
+    assert data["month_expense"] == 0 and data["net_worth"] == 5_000
+    ligada = [p for p in client.get("/api/playlists").get_json() if p["auto_source"] == "loans"]
+    assert [(p["name"], p["asset_type"]) for p in ligada] == [("Empréstimos", "loan")]
+
+
+def test_ativo_digitado_de_emprestimo_vira_automatico_e_leva_o_que_ja_saiu(
+    client, db, make_account, make_position, summary
+):
+    from app.models.loan import Loan
+    from app.models.playlist import Playlist
+    from app.models.transaction import Transaction
+
+    conta = make_account(initial=5_000)
+    digitado = make_position(name="empréstimo", opening=66_000, asset_type="loan")
+    loan = _emprestimo(client, conta, outflow=None)
+    # Como ficava antes: saída lançada sem posição, contando como gasto.
+    saida = Transaction(account_id=conta.id, description="Empréstimo para Carlos", amount=1_000,
+                        type="expense", date=Loan.query.get(loan["id"]).start_date)
+    db.session.add(saida)
+    db.session.flush()
+    Loan.query.get(loan["id"]).transaction_id = saida.id
+    db.session.commit()
     assert summary(month="2026-10")["month_expense"] == 1_000
+
+    client.get("/api/loans")
+    assert Playlist.query.get(digitado.id).auto_source == "loans"
+    assert Transaction.query.get(saida.id).playlist_id == digitado.id
+    data = summary(month="2026-10")
+    assert data["month_expense"] == 0 and data["net_worth"] == 5_000
+    assert len([p for p in client.get("/api/playlists").get_json() if p["kind"] == "asset"]) == 1
+
+
+def test_principal_do_socio_entra_e_sai_sem_virar_receita_nem_gasto(client, make_account, summary):
+    conta = make_account()
+    loan = client.post("/api/loans", json={
+        "borrower": "Andre", "amount": 20_000, "start_date": "2026-10-02",
+        "participants": [{"name": "Eu", "contributed": 0, "gain": 0, "is_me": True},
+                         {"name": "Rafael", "contributed": 20_000, "gain": 100}],
+    }).get_json()
+    client.post(f"/api/loans/{loan['id']}/repayments", json={
+        "date": "2026-11-23", "account_id": conta.id, "partners_settled": True,
+        "parts": [{"kind": "principal", "amount": 20_000, "my_share": 0, "partners_share": 20_000}],
+    })
+    data = summary(month="2026-11")
+    assert (data["month_income"], data["month_expense"], data["total_balance"]) == (0, 0, 0)
 
 
 def test_saida_muda_pelo_emprestimo_e_some_com_ele(client, make_account, summary):
@@ -290,3 +335,25 @@ def test_grafico_sem_registros_usa_o_valor_da_posicao_ligada(client, make_accoun
     _emprestimo(client, conta)
     data = summary()
     assert data["net_worth_series"]["series"][-1]["net_worth"] == data["net_worth"]
+
+
+def test_posicao_ja_ligada_a_mao_tambem_recebe_a_saida_antiga(client, db, make_account, make_position, summary):
+    from app.models.loan import Loan
+    from app.models.transaction import Transaction
+
+    conta = make_account(initial=5_000)
+    ligada = make_position(name="empréstimo", opening=66_000, asset_type="loan", auto_source="loans")
+    loan = _emprestimo(client, conta, outflow=None)
+    saida = Transaction(account_id=conta.id, description="Empréstimo para Carlos", amount=1_000,
+                        type="expense", date=Loan.query.get(loan["id"]).start_date)
+    db.session.add(saida)
+    db.session.flush()
+    Loan.query.get(loan["id"]).transaction_id = saida.id
+    db.session.commit()
+
+    client.get("/api/loans")
+    assert Transaction.query.get(saida.id).playlist_id == ligada.id
+    data = summary(month="2026-10")
+    assert data["month_expense"] == 0
+    # Aplicado no ativo ligado = a sua parte em aberto, não o que passou pelas contas.
+    assert data["asset_summary"]["total_invested"] == 1_000 and data["asset_summary"]["total_returned"] == 0

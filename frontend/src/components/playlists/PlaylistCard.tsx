@@ -107,6 +107,8 @@ export function PlaylistCard({
               <span>Já pago: {formatCurrency(playlist.total_out ?? 0)}</span>
               <span>Aumentou: {formatCurrency(playlist.total_in ?? 0)}</span>
             </>
+          ) : playlist.auto_source ? (
+            <span>Atualiza sozinho pela tela {playlist.auto_source === "loans" ? "de Empréstimos (a sua parte em aberto)" : "do Mercado"}</span>
           ) : (
             <>
               <span>Aportado: {formatCurrency(getTotalInvested(playlist))}</span>

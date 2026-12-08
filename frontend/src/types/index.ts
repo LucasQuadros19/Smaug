@@ -319,7 +319,7 @@ export interface CategoryBreakdown {
 
 export interface TransactionPage extends Paginated<Transaction> {
   /** Somas de todas as linhas do filtro, não só da página atual. */
-  totals: { income: number; expense: number }
+  totals: { income: number; expense: number; transfers: number }
   by_category: CategoryBreakdown[]
 }
 

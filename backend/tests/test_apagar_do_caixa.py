@@ -112,3 +112,23 @@ def test_linha_comum_continua_saindo_sozinha(client, make_account, summary):
     assert client.delete(f"/api/transactions/{tx['id']}").status_code == 204
     assert summary()["total_balance"] == 100
     assert client.delete(f"/api/transactions/{tx['id']}").status_code == 404
+
+
+def test_repasse_feito_por_fora_so_marca_sem_mexer_no_caixa(client, loan_setup, summary):
+    conta, _, loan_id = loan_setup
+    loan = client.post(
+        f"/api/loans/{loan_id}/repayments",
+        json={"date": "2026-03-10", "amount": 2_000, "my_share": 1_000, "partners_share": 1_000, "account_id": conta.id},
+    ).get_json()
+    repayment_id = loan["repayments"][0]["id"]
+    antes = summary()
+    assert antes["owed_to_partners"] == 1_000
+
+    resposta = client.post(f"/api/loans/{loan_id}/repayments/{repayment_id}/settle-partners", json={"outside": True})
+    assert resposta.status_code == 200
+    depois = summary()
+    assert depois["owed_to_partners"] == 0
+    assert depois["total_balance"] == antes["total_balance"], "o saldo da conta não muda"
+    assert depois["net_worth"] == antes["net_worth"] + 1_000
+    assert len(_linhas(client)) == 1, "só o recebimento, nenhum repasse lançado"
+    assert client.post(f"/api/loans/{loan_id}/repayments/{repayment_id}/settle-partners", json={"outside": True}).status_code == 400

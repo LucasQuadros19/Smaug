@@ -180,17 +180,16 @@ export function AssetForm({
           options={
             origin === "market"
               ? [{ value: "market", label: "Mercado (automático)" }]
-              : [
-                  { value: "manual", label: "Digitado" },
-                  { value: "loans", label: "Empréstimos" },
-                ]
+              : origin === "loans"
+                ? [{ value: "loans", label: "Empréstimos (automático)" }]
+                : [{ value: "manual", label: "Digitado" }]
           }
         />
         <p className="mt-1.5 text-xs text-slate-400">
           {origin === "manual"
             ? "Você digita o valor (ou registra na Evolução). Não muda sozinho."
             : origin === "loans"
-              ? "Ligada à tela de Empréstimos: vale a sua parte nos empréstimos em aberto, atualizada sozinha. As saídas e os retornos dos empréstimos viram patrimônio, não gasto."
+              ? "Ligada sozinha à tela de Empréstimos: vale a sua parte nos empréstimos em aberto. As saídas e os retornos dos empréstimos viram patrimônio, não gasto."
               : "É a posição do Mercado: vale tudo o que você tem lá, pela cotação de agora. Criada sozinha."}
         </p>
       </div>

@@ -80,16 +80,26 @@ export function useCalcRefs(): CalcRef[] {
       add(`${asset ? "ativo" : "grupo"}.${key}`, p.outstanding ?? p.opening_value, `valor de ${p.name}`)
     }
 
-    const usedLoans = new Set<string>()
+    // Totais iguais aos do topo da tela de Empréstimos: só os que estão em aberto.
+    const open = (loans ?? []).filter((l) => l.status !== "paid")
+    const sum = (pick: (l: (typeof open)[number]) => number | null) => open.reduce((total, l) => total + (pick(l) ?? 0), 0)
+    if (loans) {
+      add("emprestimo.total", sum((l) => l.amount), "emprestado em aberto (todos os empréstimos ativos)")
+      add("emprestimo.minha_parte", sum((l) => l.my_contributed), "da minha parte nos empréstimos ativos")
+      add("emprestimo.meu_ganho", sum((l) => l.my_monthly), "eu ganho por mês nos empréstimos ativos")
+    }
+    const usedLoans = new Set<string>(["total", "minha_parte", "meu_ganho"])
     for (const loan of loans ?? []) {
       hidden = loan.status === "paid"
       const base = `emprestimo.${unique(slug(loan.borrower), usedLoans)}`
       add(base, loan.amount, `emprestado para ${loan.borrower}`)
+      add(`${base}.minha_parte`, loan.my_contributed ?? 0, `minha parte no empréstimo de ${loan.borrower}`)
+      add(`${base}.meu_ganho`, loan.my_monthly, `eu ganho por mês no empréstimo de ${loan.borrower}`)
       add(`${base}.recebe`, loan.total_to_receive, `total a receber de ${loan.borrower}`)
       add(`${base}.lucro`, loan.profit, `lucro do empréstimo de ${loan.borrower}`)
       add(`${base}.juros`, loan.monthly_interest, `juros por mês do empréstimo de ${loan.borrower}`)
       if (loan.commission > 0) add(`${base}.comissao`, loan.commission, `comissão do empréstimo de ${loan.borrower}`)
-      const usedPeople = new Set(["recebe", "lucro", "juros", "comissao"])
+      const usedPeople = new Set(["recebe", "lucro", "juros", "comissao", "minha_parte", "meu_ganho"])
       for (const p of loan.participants) {
         const person = `${base}.${unique(slug(p.name), usedPeople)}`
         add(person, p.contributed, `${p.name} colocou`)

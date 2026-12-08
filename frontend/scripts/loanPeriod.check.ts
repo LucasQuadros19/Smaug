@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { interestReceived } from "../src/lib/loanPeriod.ts"
 
-const recebi = (due_after: string | null) => ({ kind: "receipt", due_after }) as never
-const adiei = { kind: "postpone", due_after: "2026-12-30" } as never
+const recebi = (due_after: string | null, date = "2026-11-30") => ({ kind: "receipt", date, due_after }) as never
+const adiei = { kind: "postpone", date: "2026-11-30", due_after: "2026-12-30" } as never
 const loan = (events: never[], due_date: string | null = "2026-12-30", status = "active") =>
   ({ status, due_date, events }) as never
 
@@ -22,5 +22,10 @@ assert.equal(interestReceived(loan([recebi("2026-12-30")], "2026-12-30", "paid")
 assert.equal(interestReceived(loan([recebi("2026-11-30")]), "2026-11-01"), false)
 assert.equal(interestReceived(loan([]), "2026-11-30"), false)
 assert.equal(interestReceived(loan([recebi("2026-12-30")], null), "2026-11-30"), false)
+// Pagou uns dias antes ou depois do vencimento: é o juros deste mês.
+assert.equal(interestReceived(loan([recebi("2026-12-30", "2026-11-20")]), "2026-12-01"), true)
+assert.equal(interestReceived(loan([recebi("2026-12-30", "2026-12-05")]), "2026-12-08"), true)
+// Recebeu em 10/11 e o vencimento foi para 07/01 (um mês a mais): em dezembro o juros não veio.
+assert.equal(interestReceived(loan([recebi("2027-01-07", "2026-11-10")], "2027-01-07"), "2026-12-08"), false)
 
 console.log("loanPeriod ok")

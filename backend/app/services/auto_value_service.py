@@ -74,6 +74,42 @@ def market_position():
     return position
 
 
+def loans_position():
+    """A posição que leva os Empréstimos para o patrimônio, ligada sozinha.
+
+    Sem posição ligada, usa o ativo do tipo empréstimo que já existir (senão
+    cria um). E sempre passa para ela as saídas e os retornos de principal que
+    ficaram sem posição (de antes da ligação), que contavam como gasto e receita.
+    """
+    from app.extensions import db
+    from app.models.loan import LoanRepayment
+    from app.models.playlist import Playlist
+    from app.models.transaction import Transaction
+
+    position = Playlist.query.filter_by(auto_source="loans").order_by(Playlist.id).first()
+    if position is None:
+        position = (
+            Playlist.query.filter_by(kind="asset", asset_type="loan", auto_source=None).order_by(Playlist.id).first()
+        )
+        if position is None:
+            position = Playlist(
+                name="Empréstimos", kind="asset", asset_type="loan", icon="🤝", color="#2a78d6", counts_in_net_worth=True
+            )
+            db.session.add(position)
+        position.auto_source = "loans"
+        db.session.flush()
+
+    outflows = db.session.query(Loan.transaction_id).filter(Loan.transaction_id.isnot(None))
+    returns = db.session.query(LoanRepayment.transaction_id).filter(LoanRepayment.kind == "principal")
+    repasses = db.session.query(LoanRepayment.partner_transaction_id).filter(LoanRepayment.kind == "principal")
+    ids = [i for q in (outflows, returns, repasses) for (i,) in q if i]
+    if ids:
+        Transaction.query.filter(Transaction.id.in_(ids), Transaction.playlist_id.is_(None)).update(
+            {Transaction.playlist_id: position.id}, synchronize_session=False
+        )
+    return position
+
+
 def auto_value_map(playlists) -> dict:
     """{playlist_id: valor} só para as posições ligadas a outra tela."""
     result = {}

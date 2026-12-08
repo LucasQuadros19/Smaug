@@ -471,16 +471,9 @@ export function LoanForm({
           )}
         </div>
         {outflowAccount > 0 ? (
-          loansPosition ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Sai da conta e entra no patrimônio por {loansPosition.icon} {loansPosition.name}: não é gasto.
-            </p>
-          ) : (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
-              Nenhuma posição está ligada aos Empréstimos: a saída conta como gasto do mês e o patrimônio cai. Para virar
-              patrimônio, crie (ou edite) um ativo em Ativos com origem "Empréstimos".
-            </p>
-          )
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Sai da conta e entra no patrimônio por {loansPosition ? `${loansPosition.icon} ${loansPosition.name}` : "🤝 Empréstimos"}: não é gasto.
+          </p>
         ) : (
           <p className="text-xs text-slate-400">Opcional: registre se o dinheiro saiu de uma conta sua agora.</p>
         )}
