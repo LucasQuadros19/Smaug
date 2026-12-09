@@ -1,7 +1,9 @@
+import { useMemo, useState } from "react"
 import {
   Area,
   AreaChart,
   CartesianGrid,
+  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -10,6 +12,8 @@ import {
 } from "recharts"
 import { Card } from "../ui/Card"
 import { SegmentedControl } from "../ui/SegmentedControl"
+import { SelectionBar, Signed } from "../ui/SelectionBar"
+import { useDragRange } from "../../hooks/useDragRange"
 import { formatCurrency } from "../../lib/format"
 import {
   AXIS_COLOR,
@@ -52,11 +56,20 @@ export function CashflowChart({
   granularity: Granularity
   onGranularityChange: (granularity: Granularity) => void
 }) {
-  const chartData = data.map((point) => ({
-    period: point.period,
-    income: point.income,
-    expenseNeg: -point.expense,
-  }))
+  const chartData = useMemo(
+    () => data.map((point) => ({ period: point.period, income: point.income, expenseNeg: -point.expense })),
+    [data],
+  )
+  // Arrastar de um período a outro soma o trecho.
+  const drag = useDragRange()
+  const [seen, setSeen] = useState(data)
+  if (seen !== data) {
+    setSeen(data)
+    drag.clear()
+  }
+  const picked = drag.selection && drag.selection[1] < data.length ? data.slice(drag.selection[0], drag.selection[1] + 1) : null
+  const income = picked?.reduce((sum, p) => sum + p.income, 0) ?? 0
+  const expense = picked?.reduce((sum, p) => sum + p.expense, 0) ?? 0
 
   return (
     <Card className="col-span-1 xl:col-span-2">
@@ -87,9 +100,17 @@ export function CashflowChart({
         />
       </div>
 
-      <div className="h-72">
+      {picked && (
+        <SelectionBar onClear={drag.clear}>
+          {formatPeriodFull(picked[0].period, granularity)} a {formatPeriodFull(picked[picked.length - 1].period, granularity)}:
+          receitas {formatCurrency(income)} · despesas {formatCurrency(expense)} · sobrou{" "}
+          <Signed value={income - expense} format={formatCurrency} />
+        </SelectionBar>
+      )}
+
+      <div className="h-72 select-none">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={chartData} margin={{ left: 0, right: 10, top: 10 }}>
+          <AreaChart data={chartData} margin={{ left: 0, right: 10, top: 10 }} {...drag.handlers}>
             <defs>
               <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={POSITIVE} stopOpacity={0.35} />
@@ -118,6 +139,15 @@ export function CashflowChart({
             />
             <Tooltip content={<CustomTooltip granularity={granularity} />} />
             <ReferenceLine y={0} stroke={AXIS_COLOR} strokeOpacity={0.3} />
+            {picked && (
+              <ReferenceArea
+                x1={picked[0].period}
+                x2={picked[picked.length - 1].period}
+                fill="#6366f1"
+                fillOpacity={0.1}
+                strokeOpacity={0}
+              />
+            )}
             <Area
               type="monotone"
               dataKey="income"

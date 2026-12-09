@@ -5,11 +5,12 @@ import calendar
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import case, func, or_
+from sqlalchemy import case, func, or_, select
 
 from app.extensions import db
 from app.models.account import Account
 from app.models.category import Category
+from app.models.loan import LoanRepayment
 from app.models.month_leftover import MonthLeftover
 from app.models.playlist import DECLARED_ASSET_TYPES, Playlist
 from app.models.transaction import Transaction
@@ -31,7 +32,22 @@ def exclude_asset_moves(query):
             Playlist.kind != "asset",
             Playlist.asset_type.in_(DECLARED_ASSET_TYPES),
         ),
+        # O repasse aos sócios devolve dinheiro que nunca foi seu: não é gasto (ver `own_amount`).
+        Transaction.id.notin_(
+            select(LoanRepayment.partner_transaction_id).where(LoanRepayment.partner_transaction_id.isnot(None))
+        ),
     )
+
+
+def own_amount():
+    """O valor do lançamento que é seu. Num recebimento de empréstimo, a parte dos
+    sócios só passa pela sua conta: os juros de 4.000 com 2.000 do sócio são 2.000 de receita."""
+    partners = (
+        select(func.coalesce(func.sum(LoanRepayment.partners_share), 0))
+        .where(LoanRepayment.transaction_id == Transaction.id)
+        .scalar_subquery()
+    )
+    return Transaction.amount - partners
 
 
 def month_bounds(month: date):
@@ -77,7 +93,7 @@ def get_cashflow_series(reference: date, granularity: str = "monthly"):
     window_end = periods[-1][2]
 
     rows = (
-        exclude_asset_moves(db.session.query(Transaction.date, Transaction.type, func.sum(Transaction.amount)))
+        exclude_asset_moves(db.session.query(Transaction.date, Transaction.type, func.sum(own_amount())))
         .filter(Transaction.date >= window_start, Transaction.date <= window_end)
         .group_by(Transaction.date, Transaction.type)
         .all()
@@ -273,9 +289,43 @@ def analytics_periods(reference: date, granularity: str, start_day: int = 1):
     ]
 
 
-def get_analytics(reference: date, granularity: str, start_day: int = 1):
-    """Entradas, saídas e gastos por categoria em cada período da janela, com a mesma regra do dashboard."""
-    periods = analytics_periods(reference, granularity, start_day)
+# Mais que isso numa tela só vira um borrão de barras: por dia, um ano e pouco.
+MAX_PERIODS = 400
+
+
+def _bucket_bounds(day: date, granularity: str, start_day: int = 1):
+    """Início e fim do período (dia, semana, mês ou ano) que contém `day`."""
+    if granularity == "day":
+        return day, day
+    if granularity == "week":
+        monday = day - timedelta(days=day.weekday())
+        return monday, monday + timedelta(days=6)
+    month = _financial_month(day, start_day)
+    if granularity == "month":
+        return _financial_bounds(month, start_day)
+    return _financial_bounds(date(month.year, 1, 1), start_day)[0], _financial_bounds(date(month.year, 12, 1), start_day)[1]
+
+
+def periods_between(start: date, end: date, granularity: str, start_day: int = 1):
+    """Os períodos de `start` a `end`, com o primeiro e o último cortados nas datas escolhidas."""
+    periods = []
+    day = start
+    while day <= end:
+        bucket_start, bucket_end = _bucket_bounds(day, granularity, start_day)
+        periods.append((_bucket(day, granularity, start_day), max(bucket_start, start), min(bucket_end, end)))
+        if len(periods) > MAX_PERIODS:
+            raise ValueError("Período longo demais para ver assim: escolha semana, mês ou ano")
+        day = bucket_end + timedelta(days=1)
+    return periods
+
+
+def get_analytics(reference: date, granularity: str, start_day: int = 1, start: date | None = None, end: date | None = None):
+    """Entradas, saídas e gastos por categoria em cada período da janela, com a mesma regra do dashboard.
+    Com `start` e `end`, a janela é essa (escolhida por data) em vez da padrão de `reference`."""
+    if start and end:
+        periods = periods_between(start, end, granularity, start_day)
+    else:
+        periods = analytics_periods(reference, granularity, start_day)
     start, end = periods[0][1], periods[-1][2]
 
     rows = (
@@ -284,7 +334,7 @@ def get_analytics(reference: date, granularity: str, start_day: int = 1):
                 Transaction.date,
                 Transaction.type,
                 Transaction.category_id,
-                func.sum(Transaction.amount),
+                func.sum(own_amount()),
                 func.count(Transaction.id),
             )
         )
@@ -305,8 +355,9 @@ def get_analytics(reference: date, granularity: str, start_day: int = 1):
         for month, amount in db.session.query(MonthLeftover.month, MonthLeftover.amount).filter(
             MonthLeftover.month >= start, MonthLeftover.month <= end
         ):
-            point = points[_bucket(month, granularity, start_day)]
-            point["informed"] = (point["informed"] or 0.0) + float(amount)
+            point = points.get(_bucket(month, granularity, start_day))
+            if point:
+                point["informed"] = (point["informed"] or 0.0) + float(amount)
     by_category = {}
     by_weekday = [0.0] * 7
     for day, tx_type, category_id, total, count in rows:

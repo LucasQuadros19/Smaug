@@ -6,6 +6,7 @@ import {
   ComposedChart,
   Line,
   Rectangle,
+  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -14,6 +15,9 @@ import {
 } from "recharts"
 import { Card } from "../ui/Card"
 import { SegmentedControl } from "../ui/SegmentedControl"
+import { SelectionBar, Signed } from "../ui/SelectionBar"
+import { useDragRange } from "../../hooks/useDragRange"
+import type { DateRange } from "../../lib/chartRange"
 import { formatCurrency, todayISO } from "../../lib/format"
 import { useTheme } from "../../context/ThemeContext"
 import { AXIS_COLOR, GRID_COLOR, NEGATIVE, POSITIVE, analyticsPeriod, analyticsTick, seriesColor } from "../../lib/chartTheme"
@@ -61,17 +65,33 @@ export function LeftoverChart({
   granularity,
   selected,
   onSelect,
+  onZoom,
   footer,
 }: {
   points: LeftoverPoint[]
   granularity: AnalyticsGranularity
   selected: string | null
   onSelect: (period: string) => void
+  /** Ver só o trecho arrastado: vira o período escolhido por data. */
+  onZoom?: (range: DateRange) => void
   /** Embaixo do gráfico: o campo para digitar a sobra do mês. */
   footer?: ReactNode
 }) {
   const [view, setView] = useState<View>("leftover")
   const { theme } = useTheme()
+  const drag = useDragRange()
+  // Outra janela (setas, datas, dia/mês) é outra série: a seleção fica para trás.
+  const windowKey = `${granularity}:${points[0]?.start}:${points.at(-1)?.end}`
+  const [seenWindow, setSeenWindow] = useState(windowKey)
+  if (seenWindow !== windowKey) {
+    setSeenWindow(windowKey)
+    drag.clear()
+  }
+  const picked = drag.selection && drag.selection[1] < points.length ? points.slice(drag.selection[0], drag.selection[1] + 1) : null
+  const pickedSum = picked && {
+    income: picked.reduce((sum, p) => sum + p.income, 0),
+    expense: picked.reduce((sum, p) => sum + p.expense, 0),
+  }
   const dim = (period: string) => (selected && selected !== period ? 0.35 : 1)
   // Com sobra digitada, as barras são ela e a calculada vira linha para comparar.
   const informed = points.some((p) => p.informed !== null)
@@ -90,8 +110,7 @@ export function LeftoverChart({
               : informed
                 ? "Barras: o que você informou · linha: entradas menos saídas"
                 : "Entradas menos saídas em cada período"}{" "}
-            · clique
-            numa barra para ver as categorias dela
+            · clique numa barra para ver as categorias dela, ou arraste por várias para somar
           </p>
         </div>
         <SegmentedControl
@@ -130,13 +149,31 @@ export function LeftoverChart({
         </div>
       )}
 
-      <div className="h-72">
+      {picked && pickedSum && (
+        <SelectionBar
+          onClear={drag.clear}
+          onZoom={
+            onZoom && !drag.dragging ? () => onZoom({ from: picked[0].start, to: picked[picked.length - 1].end }) : undefined
+          }
+        >
+          {analyticsPeriod(picked[0].period, granularity, picked[0])} a{" "}
+          {analyticsPeriod(picked[picked.length - 1].period, granularity, picked[picked.length - 1])}: entrou{" "}
+          {formatCurrency(pickedSum.income)} · saiu {formatCurrency(pickedSum.expense)} · sobrou{" "}
+          <Signed value={pickedSum.income - pickedSum.expense} format={formatCurrency} />
+        </SelectionBar>
+      )}
+
+      <div className="h-72 select-none">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart
             data={points}
             margin={{ left: 0, right: 8, top: 10 }}
             barGap={2}
-            onClick={(state) => state?.activeLabel != null && onSelect(String(state.activeLabel))}
+            {...drag.handlers}
+            onClick={(state) => {
+              if (drag.consumeDrag()) return
+              if (state?.activeLabel != null) onSelect(String(state.activeLabel))
+            }}
             className="cursor-pointer"
           >
             <CartesianGrid stroke={GRID_COLOR} strokeOpacity={0.15} vertical={false} />
@@ -161,6 +198,15 @@ export function LeftoverChart({
               cursor={{ fill: GRID_COLOR, fillOpacity: 0.08 }}
             />
             <ReferenceLine y={0} stroke={AXIS_COLOR} strokeOpacity={0.4} />
+            {picked && (
+              <ReferenceArea
+                x1={picked[0].period}
+                x2={picked[picked.length - 1].period}
+                fill="#6366f1"
+                fillOpacity={0.1}
+                strokeOpacity={0}
+              />
+            )}
             {view === "leftover" ? (
               [
                 <Bar key="bar" dataKey={informed ? "informed" : "leftover"} name="Sobrou" maxBarSize={24} shape={SignedBar}>

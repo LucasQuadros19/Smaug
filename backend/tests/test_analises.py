@@ -179,3 +179,30 @@ def test_mes_que_comeca_no_dia_24(client, make_account, make_transaction):
     # A tela manda o dia no pedido; vale ele, não o salvo.
     assert analises(client, granularity="month", ref="2026-12-10", month_start=1)["periods"][11]["start"] == "2026-12-01"
     assert client.get("/api/transactions/analytics?month_start=29").status_code == 400
+
+
+def test_periodo_escolhido_por_data_corta_as_pontas(client, db, make_account, make_category, make_transaction):
+    conta = make_account()
+    mercado = make_category("Mercado")
+    for dia, valor in ((date(2025, 3, 9), 1), (date(2025, 3, 10), 10), (date(2025, 4, 15), 20), (date(2025, 5, 20), 40), (date(2025, 5, 21), 80)):
+        make_transaction(conta, valor, category=mercado, when=dia)
+    db.session.commit()
+
+    data = analises(client, granularity="month", start="2025-03-10", end="2025-05-20")
+    assert (data["start"], data["end"]) == ("2025-03-10", "2025-05-20")
+    assert [(p["period"], p["start"], p["end"], p["expense"]) for p in data["periods"]] == [
+        ("2025-03", "2025-03-10", "2025-03-31", 10),
+        ("2025-04", "2025-04-01", "2025-04-30", 20),
+        ("2025-05", "2025-05-01", "2025-05-20", 40),
+    ]
+    semanas = analises(client, granularity="week", start="2025-03-10", end="2025-03-23")["periods"]
+    assert [p["period"] for p in semanas] == ["2025-03-10", "2025-03-17"]
+    assert len(analises(client, granularity="day", start="2025-03-10", end="2025-03-12")["periods"]) == 3
+
+
+def test_periodo_por_data_invalido(client):
+    url = "/api/transactions/analytics?granularity=month"
+    assert client.get(f"{url}&start=2025-05-01").status_code == 400
+    assert client.get(f"{url}&start=2025-05-01&end=2025-04-01").status_code == 400
+    resposta = client.get("/api/transactions/analytics?granularity=day&start=2020-01-01&end=2025-01-01")
+    assert resposta.status_code == 400 and "longo demais" in resposta.get_json()["error"]

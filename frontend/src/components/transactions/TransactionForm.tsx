@@ -276,7 +276,8 @@ export function TransactionForm({
               onChange={(e) => setPlaylistId(e.target.value ? Number(e.target.value) : null)}
             >
               <option value="">Nenhum</option>
-              {playlists?.map((p) => (
+              {/* Automático (Empréstimos, Mercado) se lança na tela dele: aqui o dinheiro sumiria. */}
+              {playlists?.filter((p) => !p.auto_source || p.id === initial?.playlist_id).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.icon} {p.name}
                 </option>

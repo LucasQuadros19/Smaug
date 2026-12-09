@@ -52,6 +52,12 @@ export function shiftMonth(month: string, delta: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
 }
 
+/** "YYYY-MM-DD" + n dias, no calendário local. */
+export function addDays(day: string, days: number): string {
+  const [y, m, d] = day.split("-").map(Number)
+  return isoDate(new Date(y, m - 1, d + days))
+}
+
 /** "YYYY-MM-DD" + n meses; dia 31 vira o último dia do mês quando ele não existe. */
 export function addMonths(day: string, months: number): string {
   const [y, m, d] = day.split("-").map(Number)

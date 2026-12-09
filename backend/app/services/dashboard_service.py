@@ -22,6 +22,7 @@ from app.services.history_service import (
     get_cashflow_series,
     get_net_worth_series,
     month_bounds,
+    own_amount,
     shift_month,
 )
 
@@ -29,7 +30,7 @@ from app.services.history_service import (
 
 def _totals_for_range(start, end):
     rows = (
-        exclude_asset_moves(db.session.query(Transaction.type, func.sum(Transaction.amount)))
+        exclude_asset_moves(db.session.query(Transaction.type, func.sum(own_amount())))
         .filter(Transaction.date >= start, Transaction.date <= end)
         .group_by(Transaction.type)
         .all()

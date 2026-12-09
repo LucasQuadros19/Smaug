@@ -9,7 +9,7 @@ from app.models.account import Account
 from app.models.recurring import RECURRING_FREQUENCIES, RecurringTransaction
 from app.models.transaction import TRANSACTION_TYPES, Transaction
 from app.services.recurring_service import advance, generate_due_transactions
-from app.utils.parse import find, money, text
+from app.utils.parse import find, money, position_error, text
 
 recurring_bp = Blueprint("recurring", __name__)
 
@@ -62,6 +62,9 @@ def create_recurring():
     if erro:
         return jsonify({"error": erro}), 400
 
+    if error := position_error(data.get("playlist_id")):
+        return jsonify({"error": error}), 400
+
     item = RecurringTransaction(
         description=description,
         account_id=account_id,
@@ -96,8 +99,10 @@ def update_recurring(item_id):
         item.account_id = data["account_id"]
     if "category_id" in data:
         item.category_id = data["category_id"]
-    if "playlist_id" in data:
-        item.playlist_id = data["playlist_id"]
+    if "playlist_id" in data and data["playlist_id"] != item.playlist_id:
+        if error := position_error(data["playlist_id"]):
+            return jsonify({"error": error}), 400
+        item.playlist_id = data["playlist_id"] or None
     if "type" in data:
         if data["type"] not in TRANSACTION_TYPES:
             return jsonify({"error": f"type deve ser um de {TRANSACTION_TYPES}"}), 400

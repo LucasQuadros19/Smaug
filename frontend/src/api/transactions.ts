@@ -1,3 +1,4 @@
+import type { DateRange } from "../lib/chartRange"
 import { api } from "./client"
 import type { Analytics, AnalyticsGranularity, Transaction, TransactionPage, TransactionScope } from "../types"
 
@@ -33,8 +34,11 @@ export const transactionsApi = {
   update: (id: number, data: Partial<TransactionInput>) =>
     api.put<Transaction>(`/transactions/${id}`, data),
   remove: (id: number) => api.delete(`/transactions/${id}`),
-  analytics: (granularity: AnalyticsGranularity, ref: string, monthStart: number) =>
-    api.get<Analytics>("/transactions/analytics", { params: { granularity, ref, month_start: monthStart } }),
+  /** `range`: período escolhido por data, no lugar da janela padrão de `ref`. */
+  analytics: (granularity: AnalyticsGranularity, ref: string, monthStart: number, range?: DateRange | null) =>
+    api.get<Analytics>("/transactions/analytics", {
+      params: { granularity, ref, month_start: monthStart, ...(range && { start: range.from, end: range.to }) },
+    }),
   /** `amount` null apaga a sobra informada do mês ("2026-10"). */
   setLeftover: (month: string, amount: number | null) =>
     api.put<void>(`/transactions/leftovers/${month}`, { amount }),

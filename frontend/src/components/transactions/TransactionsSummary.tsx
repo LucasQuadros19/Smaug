@@ -24,7 +24,9 @@ export function TransactionsSummary({
         </p>
       </div>
       <div>
-        <p className="text-xs text-slate-400">Saldo</p>
+        <p className="text-xs text-slate-400" title="Resultado das linhas do filtro. Não é o saldo das contas, que soma também o saldo inicial de cada uma.">
+          Entradas − saídas
+        </p>
         <p
           className={`text-lg font-semibold ${
             income - expense >= 0

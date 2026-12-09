@@ -357,3 +357,33 @@ def test_posicao_ja_ligada_a_mao_tambem_recebe_a_saida_antiga(client, db, make_a
     assert data["month_expense"] == 0
     # Aplicado no ativo ligado = a sua parte em aberto, não o que passou pelas contas.
     assert data["asset_summary"]["total_invested"] == 1_000 and data["asset_summary"]["total_returned"] == 0
+
+
+def test_lancamento_digitado_nao_entra_em_posicao_automatica(client, make_account, make_position, summary):
+    conta = make_account(initial=5_000)
+    ligada = make_position(name="Empréstimos", auto_source="loans", asset_type="loan")
+    obra = make_position(name="obra")
+    base = {"description": "Emprestei pro João", "account_id": conta.id, "amount": 1_000, "type": "expense", "date": "2026-10-02"}
+
+    resposta = client.post("/api/transactions", json={**base, "playlist_id": ligada.id})
+    assert resposta.status_code == 400 and "tela de Empréstimos" in resposta.get_json()["error"]
+    assert summary()["net_worth"] == 5_000, "nada saiu"
+
+    tx = client.post("/api/transactions", json={**base, "playlist_id": obra.id}).get_json()
+    assert client.put(f"/api/transactions/{tx['id']}", json={"playlist_id": ligada.id}).status_code == 400
+    assert client.put(f"/api/transactions/{tx['id']}", json={"playlist_id": obra.id, "description": "Obra"}).status_code == 200
+
+    recorrente = {"description": "Parcela", "account_id": conta.id, "amount": 100, "type": "expense",
+                  "frequency": "monthly", "next_due_date": "2026-11-01"}
+    assert client.post("/api/recurring", json={**recorrente, "playlist_id": ligada.id}).status_code == 400
+    assert client.post("/api/recurring", json={**recorrente, "playlist_id": obra.id}).status_code == 201
+
+
+def test_linha_do_emprestimo_na_posicao_ainda_aceita_mudar_a_descricao(client, make_account, make_position):
+    conta = make_account(initial=5_000)
+    make_position(name="Empréstimos", auto_source="loans", asset_type="loan")
+    _emprestimo(client, conta)
+    tx = client.get("/api/transactions").get_json()["items"][0]
+    assert tx["playlist_id"] is not None
+    resposta = client.put(f"/api/transactions/{tx['id']}", json={**tx, "description": "Saída pro Carlos"})
+    assert resposta.status_code == 200, resposta.get_data(as_text=True)

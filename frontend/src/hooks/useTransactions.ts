@@ -1,3 +1,4 @@
+import type { DateRange } from "../lib/chartRange"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { transactionsApi, type TransactionFilters, type TransactionInput } from "../api/transactions"
 import { toast, toastError } from "../lib/toast"
@@ -11,10 +12,11 @@ export function useTransactions(filters: TransactionFilters) {
   })
 }
 
-export function useAnalytics(granularity: AnalyticsGranularity, ref: string, monthStart: number) {
+export function useAnalytics(granularity: AnalyticsGranularity, ref: string, monthStart: number, range?: DateRange | null) {
   return useQuery({
-    queryKey: ["transactions", "analytics", granularity, ref, monthStart],
-    queryFn: () => transactionsApi.analytics(granularity, ref, monthStart),
+    queryKey: ["transactions", "analytics", granularity, ref, monthStart, range ?? null],
+    queryFn: () => transactionsApi.analytics(granularity, ref, monthStart, range),
+    retry: false,
     placeholderData: (previous) => previous,
   })
 }

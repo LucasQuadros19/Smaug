@@ -1,8 +1,9 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import {
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceArea,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -10,6 +11,10 @@ import {
 } from "recharts"
 import { Card } from "../ui/Card"
 import { SegmentedControl } from "../ui/SegmentedControl"
+import { ALL_TIME, PeriodPicker, type Period } from "../ui/PeriodPicker"
+import { SelectionBar, Signed } from "../ui/SelectionBar"
+import { useDragRange } from "../../hooks/useDragRange"
+import { change, inRange, periodBounds } from "../../lib/chartRange"
 import { useTheme } from "../../context/ThemeContext"
 import { formatCurrency } from "../../lib/format"
 import {
@@ -57,20 +62,34 @@ export function NetWorthChart({
   const { theme } = useTheme()
   const isDark = theme === "dark"
   const [view, setView] = useState<ViewKind>("total")
+  const [period, setPeriod] = useState<Period>(ALL_TIME)
+  const drag = useDragRange()
+  const changePeriod = (next: Period) => {
+    drag.clear()
+    setPeriod(next)
+  }
 
   const hasAssets = data.assets.length > 0
+  const weekly = granularity === "weekly" && data.source !== "snapshots"
 
-  const chartData = data.series.map((point) => {
-    const row: Record<string, number | string> = {
-      period: point.period,
-      net_worth: point.net_worth,
-      cash: point.cash,
-    }
-    for (const asset of data.assets) {
-      row[`asset_${asset.id}`] = point.assets[String(asset.id)] ?? 0
-    }
-    return row
-  })
+  // Memorizado: arrastar redesenha a cada movimento do mouse e as linhas não podem reanimar.
+  const chartData = useMemo(
+    () =>
+      data.series
+        .filter((point) => inRange(point.period, period.range))
+        .map((point) => {
+          const row: Record<string, number | string> = {
+            period: point.period,
+            net_worth: point.net_worth,
+            cash: point.cash,
+          }
+          for (const asset of data.assets) {
+            row[`asset_${asset.id}`] = point.assets[String(asset.id)] ?? 0
+          }
+          return row
+        }),
+    [data, period.range],
+  )
 
   // Total é a linha principal; caixa e ativos entram como composição.
   const lines =
@@ -88,14 +107,21 @@ export function NetWorthChart({
 
   const isEmpty = data.series.every((p) => p.net_worth === 0)
 
-  // Quanto o patrimônio andou entre a primeira e a última medição da série.
-  const growth = (() => {
-    const first = data.series[0]?.net_worth
-    const last = data.series.at(-1)?.net_worth
-    if (first === undefined || last === undefined || data.series.length < 2) return null
-    const amount = last - first
-    return { amount, percent: first !== 0 ? (amount / Math.abs(first)) * 100 : null }
-  })()
+  // Quanto o patrimônio andou entre a primeira e a última medição do período.
+  const growth =
+    chartData.length >= 2 ? change(Number(chartData[0].net_worth), Number(chartData.at(-1)!.net_worth)) : null
+
+  // O trecho arrastado no gráfico: de um ponto a outro, como nos gráficos de ações.
+  const picked = drag.selection && drag.selection[1] < chartData.length ? drag.selection : null
+  const [startRow, endRow] = picked ? [chartData[picked[0]], chartData[picked[1]]] : [null, null]
+  const pickedChange = startRow && endRow ? change(Number(startRow.net_worth), Number(endRow.net_worth)) : null
+  const zoom = () => {
+    if (!startRow || !endRow) return
+    changePeriod({
+      preset: "datas",
+      range: { from: periodBounds(String(startRow.period), weekly).from, to: periodBounds(String(endRow.period), weekly).to },
+    })
+  }
 
   // Com vários registros no mesmo mês o eixo repetiria o mesmo rótulo várias
   // vezes. Marca só o primeiro ponto de cada rótulo, mantendo o último.
@@ -142,6 +168,7 @@ export function NetWorthChart({
               </span>
             )}
           </div>
+          <p className="mt-0.5 text-xs text-slate-400">Arraste no gráfico de um ponto a outro para ver quanto mudou</p>
           {lines.length > 1 && (
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
               {lines.map((line) => (
@@ -160,27 +187,38 @@ export function NetWorthChart({
             </div>
           )}
         </div>
-        {hasAssets && (
-          <SegmentedControl
-            ariaLabel="Detalhe do patrimônio"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: "total", label: "Total" },
-              { value: "breakdown", label: "Por ativo" },
-            ]}
-          />
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <PeriodPicker value={period} onChange={changePeriod} />
+          {hasAssets && (
+            <SegmentedControl
+              ariaLabel="Detalhe do patrimônio"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "total", label: "Total" },
+                { value: "breakdown", label: "Por ativo" },
+              ]}
+            />
+          )}
+        </div>
       </div>
 
-      {isEmpty ? (
+      {startRow && endRow && pickedChange && (
+        <SelectionBar onZoom={drag.dragging ? undefined : zoom} onClear={drag.clear}>
+          {formatPeriodFull(String(startRow.period), granularity)} → {formatPeriodFull(String(endRow.period), granularity)}:{" "}
+          {formatCurrency(Number(startRow.net_worth))} → {formatCurrency(Number(endRow.net_worth))}{" "}
+          <Signed value={pickedChange.amount} percent={pickedChange.percent} format={formatCurrency} />
+        </SelectionBar>
+      )}
+
+      {isEmpty || chartData.length === 0 ? (
         <div className="flex h-72 items-center justify-center text-sm text-slate-400 dark:text-slate-500">
-          Sem histórico ainda
+          {isEmpty ? "Sem histórico ainda" : "Sem registros nesse período"}
         </div>
       ) : (
-        <div className="h-72">
+        <div className="h-72 select-none">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ left: 0, right: 10, top: 10 }}>
+            <LineChart data={chartData} margin={{ left: 0, right: 10, top: 10 }} {...drag.handlers}>
               <CartesianGrid
                 strokeDasharray="3 3"
                 stroke={GRID_COLOR}
@@ -203,11 +241,20 @@ export function NetWorthChart({
                 tickLine={false}
                 tickFormatter={(v) => formatCurrency(v).replace("R$", "").trim()}
                 width={78}
-                // Ancora no zero quando não há valor negativo, em vez de deixar
-                // o recharts inventar um piso abaixo de zero.
-                domain={[(dataMin: number) => (dataMin < 0 ? dataMin : 0), "auto"]}
+                // Escala justa nos valores do período, como nos gráficos de ações:
+                // ancorada no zero, uma variação de 5% virava uma linha reta.
+                domain={["auto", "auto"]}
               />
               <Tooltip content={<CustomTooltip granularity={granularity} />} />
+              {startRow && endRow && (
+                <ReferenceArea
+                  x1={String(startRow.period)}
+                  x2={String(endRow.period)}
+                  fill="#6366f1"
+                  fillOpacity={0.12}
+                  strokeOpacity={0}
+                />
+              )}
               {lines.map((line) => (
                 <Line
                   key={line.key}

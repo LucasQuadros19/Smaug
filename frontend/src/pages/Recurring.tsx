@@ -9,17 +9,12 @@ import { RecurringRow } from "../components/recurring/RecurringRow"
 import { LaunchRecurringForm } from "../components/recurring/LaunchRecurringForm"
 import { useRecurring, useRecurringMutations } from "../hooks/useRecurring"
 import { Input, Label } from "../components/ui/Input"
-import { formatDate, isoDate } from "../lib/format"
+import { addDays, formatDate } from "../lib/format"
 import { useFormSubmit } from "../hooks/useFormSubmit"
 import type { RecurringTransaction } from "../types"
 import type { LaunchRecurringInput, RecurringInput } from "../api/recurring"
 import { useConfirm } from "../components/ui/ConfirmDialog"
 import { toastError } from "../lib/toast"
-
-function addDays(iso: string, days: number) {
-  const [y, m, d] = iso.split("-").map(Number)
-  return isoDate(new Date(y, m - 1, d + days))
-}
 
 function PostponeForm({
   item,

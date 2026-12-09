@@ -12,7 +12,7 @@ from app.models.transaction import TRANSACTION_TYPES, Transaction
 from app.services.history_service import ANALYTICS_GRANULARITIES, get_analytics
 from app.user_settings import merged as merged_settings
 from app.utils.pagination import paginate
-from app.utils.parse import find, iso_date, money, text
+from app.utils.parse import find, iso_date, money, position_error, text
 
 transactions_bp = Blueprint("transactions", __name__)
 
@@ -220,7 +220,15 @@ def analytics():
     start_day = request.args.get("month_start", type=int) or merged_settings(g.user.settings)["month_start_day"]
     if not 1 <= start_day <= 28:
         return jsonify({"error": "month_start deve ser de 1 a 28"}), 400
-    return jsonify(get_analytics(reference, granularity, start_day))
+    # Período escolhido por data: os dois juntos, do mais antigo para o mais novo.
+    start = iso_date(request.args.get("start"), "start", required=False)
+    end = iso_date(request.args.get("end"), "end", required=False)
+    if bool(start) != bool(end) or (start and not date(1990, 1, 1) <= start <= end <= date(2100, 12, 31)):
+        return jsonify({"error": "Escolha as duas datas, a primeira antes da segunda"}), 400
+    try:
+        return jsonify(get_analytics(reference, granularity, start_day, start, end))
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
 
 
 @transactions_bp.put("/leftovers/<month>")
@@ -264,6 +272,8 @@ def create_transaction():
 
     amount = money(data.get("amount"), "amount")
     when = iso_date(data.get("date"), "date")
+    if error := position_error(data.get("playlist_id")):
+        return jsonify({"error": error}), 400
 
     transaction = Transaction(
         description=description,
@@ -298,8 +308,10 @@ def update_transaction(transaction_id):
         transaction.account_id = data["account_id"]
     if "category_id" in data:
         transaction.category_id = data["category_id"]
-    if "playlist_id" in data:
-        transaction.playlist_id = data["playlist_id"]
+    if "playlist_id" in data and data["playlist_id"] != transaction.playlist_id:
+        if error := position_error(data["playlist_id"]):
+            return jsonify({"error": error}), 400
+        transaction.playlist_id = data["playlist_id"] or None
     if "type" in data:
         if data["type"] not in TRANSACTION_TYPES:
             return jsonify({"error": f"type deve ser um de {TRANSACTION_TYPES}"}), 400

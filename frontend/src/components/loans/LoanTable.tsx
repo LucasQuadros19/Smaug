@@ -4,7 +4,8 @@ import clsx from "clsx"
 import { Button } from "../ui/Button"
 import { formatCurrency, formatDate, todayISO } from "../../lib/format"
 import { interestFirst, isLate } from "../../lib/loanFilters"
-import { NEAR_DUE_DAYS, interestReceived } from "../../lib/loanPeriod"
+import { interestState } from "../../lib/loanPeriod"
+import { useSettings } from "../../hooks/useMe"
 import type { RepaymentMode } from "./RepaymentForm"
 import type { Loan } from "../../types"
 
@@ -12,18 +13,20 @@ function daysLate(loan: Loan) {
   return loan.due_date ? Math.round((Date.parse(todayISO()) - Date.parse(loan.due_date)) / 86_400_000) : 0
 }
 
-function Status({ loan, received }: { loan: Loan; received: boolean }) {
+function Status({ loan, state, startDay }: { loan: Loan; state: ReturnType<typeof interestState>; startDay: number }) {
   const [label, style] =
     loan.status === "paid"
       ? ["Quitado", "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"]
       : isLate(loan)
         ? ["Atrasado", "bg-rose-500/10 text-rose-600 dark:text-rose-400"]
-        : received
+        : state === "recebido"
           ? ["Juros recebido", "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"]
-          : ["Em aberto", "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"]
+          : state === "adiantado"
+            ? ["Pago adiantado", "bg-sky-500/15 text-sky-700 dark:text-sky-300"]
+            : ["Em aberto", "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"]
   return (
     <span
-      title={received ? `O juros deste mês já entrou. Volta ao normal ${NEAR_DUE_DAYS} dias antes do vencimento.` : undefined}
+      title={state ? `O juros deste mês já está pago. Volta ao normal quando o mês virar (dia ${startDay}).` : undefined}
       className={clsx("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", style)}
     >
       {label}
@@ -46,6 +49,7 @@ export function LoanTable({
   renderDetail: (loan: Loan) => ReactNode
 }) {
   const today = todayISO()
+  const startDay = useSettings().settings.month_start_day ?? 1
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-white/[0.03] dark:shadow-none">
       <table className="w-full min-w-[860px] text-sm">
@@ -65,19 +69,21 @@ export function LoanTable({
         <tbody className="divide-y divide-slate-100 dark:divide-white/5">
           {loans.map((loan) => {
             const open = expanded === loan.id
-            const received = interestReceived(loan, today)
+            const state = interestState(loan, today, startDay)
             const late = isLate(loan) ? daysLate(loan) : 0
             const next = loan.next_payment.interest + loan.next_payment.principal
             return (
               <Fragment key={loan.id}>
                 <tr
                   onClick={() => onToggle(loan.id)}
-                  data-received={received || undefined}
+                  data-juros={state ?? undefined}
                   className={clsx(
                     "cursor-pointer",
-                    received
+                    state === "recebido"
                       ? "bg-emerald-50/80 hover:bg-emerald-100/70 dark:bg-emerald-500/[0.12] dark:hover:bg-emerald-500/[0.16]"
-                      : clsx("hover:bg-slate-50 dark:hover:bg-white/[0.03]", open && "bg-slate-50 dark:bg-white/[0.03]")
+                      : state === "adiantado"
+                        ? "bg-sky-50/80 hover:bg-sky-100/70 dark:bg-sky-500/[0.12] dark:hover:bg-sky-500/[0.16]"
+                        : clsx("hover:bg-slate-50 dark:hover:bg-white/[0.03]", open && "bg-slate-50 dark:bg-white/[0.03]")
                   )}
                 >
                   <td className="px-3 py-3">
@@ -126,7 +132,7 @@ export function LoanTable({
                   </td>
                   <td className="px-3 py-3 text-right text-slate-600 dark:text-slate-300">{formatCurrency(loan.total_repaid)}</td>
                   <td className="px-3 py-3">
-                    <Status loan={loan} received={received} />
+                    <Status loan={loan} state={state} startDay={startDay} />
                   </td>
                   <td className="px-3 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                     {loan.status !== "paid" && (

@@ -10,7 +10,7 @@ import { BusinessDayHint } from "../ui/BusinessDayHint"
 import { useAccounts } from "../../hooks/useAccounts"
 import { useSettings } from "../../hooks/useMe"
 import { usePlaylists } from "../../hooks/usePlaylists"
-import { addMonths, formatCurrency, todayISO } from "../../lib/format"
+import { addDays, addMonths, formatCurrency, todayISO } from "../../lib/format"
 import { cents, fillRemainder } from "../../lib/loanSplit"
 import type { Loan, LoanSchedule, LoanStatus } from "../../types"
 import type { LoanInput } from "../../api/loans"
@@ -251,6 +251,11 @@ export function LoanForm({
           <Label>{initial ? "Próximo vencimento" : "Primeiro vencimento"}</Label>
           <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           <BusinessDayHint date={dueDate} onPick={setDueDate} />
+          {!initial && startDate && dueDate > addDays(addMonths(startDate, 1), 5) && (
+            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+              Mais de um mês depois do empréstimo: é a data do 1º juros, não a do fim. Confere?
+            </p>
+          )}
         </div>
         <div className="col-span-2">
           <Label>Situação</Label>

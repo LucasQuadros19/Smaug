@@ -132,9 +132,15 @@ export function PlaylistDetail() {
                 <HandCoins size={16} /> Pagamento / aumento
               </Button>
             )}
-            <Button onClick={openCreateTx}>
-              <Plus size={16} /> Nova entrada
-            </Button>
+            {playlist.auto_source ? (
+              <Button variant="secondary" onClick={() => navigate(playlist.auto_source === "loans" ? "/emprestimos" : "/mercado")}>
+                Lançar em {playlist.auto_source === "loans" ? "Empréstimos" : "Mercado"}
+              </Button>
+            ) : (
+              <Button onClick={openCreateTx}>
+                <Plus size={16} /> Nova entrada
+              </Button>
+            )}
           </div>
         }
       />

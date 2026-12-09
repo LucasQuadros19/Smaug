@@ -62,3 +62,22 @@ def find(model, value):
     if isinstance(value, bool) or not isinstance(value, int) or not 0 < value < 2**31:
         return None
     return db.session.get(model, value)
+
+
+def position_error(playlist_id):
+    """Por que um lançamento digitado não pode ir para essa posição; None se pode.
+
+    Posição automática (Empréstimos, Mercado) vale o que a tela de origem diz: um
+    lançamento digitado nela sai da conta sem aumentar a posição, e o dinheiro some.
+    """
+    from app.models.playlist import Playlist
+
+    if playlist_id in (None, ""):
+        return None
+    playlist = find(Playlist, playlist_id)
+    if not playlist:
+        return "playlist_id inválido"
+    if playlist.auto_source:
+        where = "Empréstimos" if playlist.auto_source == "loans" else "Mercado"
+        return f"{playlist.name} é automático, vem da tela de {where}: lance por lá."
+    return None

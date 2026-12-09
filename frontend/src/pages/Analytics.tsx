@@ -1,6 +1,6 @@
 import { useState } from "react"
 import clsx from "clsx"
-import { ChevronLeft, ChevronRight, X } from "lucide-react"
+import { CalendarRange, ChevronLeft, ChevronRight, X } from "lucide-react"
 import { Topbar } from "../components/layout/Topbar"
 import { Button } from "../components/ui/Button"
 import { Card } from "../components/ui/Card"
@@ -14,6 +14,7 @@ import { useAnalytics, useSetLeftover } from "../hooks/useTransactions"
 import { useSettings } from "../hooks/useMe"
 import { formatCurrency, formatDate, formatMonthLabel, isoDate, shiftMonth, todayISO } from "../lib/format"
 import { analyticsPeriod } from "../lib/chartTheme"
+import type { DateRange } from "../lib/chartRange"
 import type { Analytics as AnalyticsData, AnalyticsGranularity, CategoryBreakdown } from "../types"
 
 const UNIT: Record<AnalyticsGranularity, [string, string]> = {
@@ -133,14 +134,23 @@ export function Analytics() {
   const [selectedCategory, setSelectedCategory] = useState<number | undefined>()
   const { settings, set: setSettings } = useSettings()
   const monthStart = settings.month_start_day ?? 1
-  const { data, isFetching } = useAnalytics(granularity, ref, monthStart)
+  // Período escolhido por data (ou ampliado arrastando no gráfico), no lugar da janela padrão.
+  const [custom, setCustom] = useState<DateRange | null>(null)
+  const [pickingDates, setPickingDates] = useState(false)
+  const { data, isFetching, error } = useAnalytics(granularity, ref, monthStart, custom)
   const today = todayISO()
 
   const changeWindow = (nextGranularity: AnalyticsGranularity, nextRef: string) => {
     setGranularity(nextGranularity)
     setRef(nextRef)
     setSelectedPeriod(null)
+    setCustom(null)
   }
+  const chooseDates = (range: DateRange | null) => {
+    setSelectedPeriod(null)
+    setCustom(range)
+  }
+  const draftDates = custom ?? (data ? { from: data.start, to: data.end } : null)
   const togglePeriod = (period: string) => setSelectedPeriod((current) => (current === period ? null : period))
 
   const periods = data?.periods ?? []
@@ -169,7 +179,9 @@ export function Analytics() {
     : (data?.categories ?? [])
   const panelPeriod = period
     ? `em ${analyticsPeriod(period.period, granularity, period).toLowerCase()}`
-    : granularity === "year"
+    : custom
+      ? `de ${formatDate(custom.from)} a ${formatDate(custom.to)}`
+      : granularity === "year"
       ? "em todos os anos"
       : `em ${windowLabel(ref, granularity, data).toLowerCase()}`
   const atEnd = !data || data.end >= today
@@ -190,7 +202,13 @@ export function Analytics() {
           <SegmentedControl
             ariaLabel="Ver por"
             value={granularity}
-            onChange={(next) => changeWindow(next, todayISO())}
+            onChange={(next) => {
+              // Com datas escolhidas, trocar dia/semana/mês só muda o agrupamento delas.
+              if (custom) {
+                setGranularity(next)
+                setSelectedPeriod(null)
+              } else changeWindow(next, todayISO())
+            }}
             options={[
               { value: "day", label: "Dia" },
               { value: "week", label: "Semana" },
@@ -198,6 +216,14 @@ export function Analytics() {
               { value: "year", label: "Ano" },
             ]}
           />
+          {custom ? (
+            <div className="flex h-10 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-sm font-medium text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
+              {formatDate(custom.from)} a {formatDate(custom.to)}
+              <button type="button" aria-label="Voltar para a janela normal" onClick={() => chooseDates(null)} className="ml-1 rounded p-0.5 hover:bg-indigo-100 dark:hover:bg-indigo-500/20">
+                <X size={14} />
+              </button>
+            </div>
+          ) : (
           <div className="flex h-10 items-center gap-1 rounded-xl border border-slate-200 bg-white px-1 dark:border-white/10 dark:bg-white/5">
             {granularity !== "year" && (
               <button
@@ -224,6 +250,31 @@ export function Analytics() {
               </button>
             )}
           </div>
+          )}
+          <Button variant="secondary" className="h-10" aria-pressed={pickingDates} onClick={() => setPickingDates(!pickingDates)}>
+            <CalendarRange size={16} /> Datas
+          </Button>
+          {pickingDates && draftDates && (
+            <span className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <Input
+                type="date"
+                aria-label="De"
+                value={draftDates.from}
+                max={draftDates.to}
+                onChange={(e) => e.target.value && e.target.value <= draftDates.to && chooseDates({ from: e.target.value, to: draftDates.to })}
+                className="w-auto! py-1.5!"
+              />
+              até
+              <Input
+                type="date"
+                aria-label="Até"
+                value={draftDates.to}
+                min={draftDates.from}
+                onChange={(e) => e.target.value && e.target.value >= draftDates.from && chooseDates({ from: draftDates.from, to: e.target.value })}
+                className="w-auto! py-1.5!"
+              />
+            </span>
+          )}
           {(granularity === "month" || granularity === "year") && (
             <label className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               Meu mês começa no dia
@@ -256,8 +307,9 @@ export function Analytics() {
           )}
         </div>
 
+        {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error.message}</p>}
         {!data ? (
-          <p className="text-sm text-slate-400">Carregando...</p>
+          !error && <p className="text-sm text-slate-400">Carregando...</p>
         ) : (
           <div className={clsx("space-y-6 transition-opacity", isFetching && "opacity-60")}>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
@@ -296,6 +348,7 @@ export function Analytics() {
                 granularity={granularity}
                 selected={selectedPeriod}
                 onSelect={togglePeriod}
+                onZoom={chooseDates}
                 footer={
                   granularity === "month" && informMonth ? (
                     <InformLeftover points={points} month={informMonth} onMonthChange={setSelectedPeriod} />
