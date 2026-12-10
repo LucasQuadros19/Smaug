@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react"
 import {
   Area,
-  AreaChart,
   CartesianGrid,
+  ComposedChart,
+  Line,
   ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
@@ -15,6 +16,7 @@ import { SegmentedControl } from "../ui/SegmentedControl"
 import { SelectionBar, Signed } from "../ui/SelectionBar"
 import { useDragRange } from "../../hooks/useDragRange"
 import { formatCurrency } from "../../lib/format"
+import { useTheme } from "../../context/ThemeContext"
 import {
   AXIS_COLOR,
   GRID_COLOR,
@@ -22,6 +24,7 @@ import {
   POSITIVE,
   formatPeriodFull,
   formatPeriodLabel,
+  seriesColor,
 } from "../../lib/chartTheme"
 import type { CashflowPoint, Granularity } from "../../types"
 
@@ -39,8 +42,8 @@ function CustomTooltip({ active, payload, label, granularity }: any) {
             style={{ backgroundColor: entry.color }}
             aria-hidden
           />
-          {entry.dataKey === "income" ? "Receitas" : "Despesas"}:{" "}
-          {formatCurrency(Math.abs(entry.value))}
+          {entry.dataKey === "income" ? "Receitas" : entry.dataKey === "leftover" ? "Sobrou" : "Despesas"}:{" "}
+          {formatCurrency(entry.dataKey === "leftover" ? entry.value : Math.abs(entry.value))}
         </p>
       ))}
     </div>
@@ -57,9 +60,17 @@ export function CashflowChart({
   onGranularityChange: (granularity: Granularity) => void
 }) {
   const chartData = useMemo(
-    () => data.map((point) => ({ period: point.period, income: point.income, expenseNeg: -point.expense })),
+    () =>
+      data.map((point) => ({
+        period: point.period,
+        income: point.income,
+        expenseNeg: -point.expense,
+        leftover: point.income - point.expense,
+      })),
     [data],
   )
+  const { theme } = useTheme()
+  const leftoverColor = seriesColor(0, theme === "dark")
   // Arrastar de um período a outro soma o trecho.
   const drag = useDragRange()
   const [seen, setSeen] = useState(data)
@@ -87,6 +98,10 @@ export function CashflowChart({
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: NEGATIVE }} aria-hidden />
               Despesas
             </span>
+            <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+              <span className="h-0.5 w-3 rounded-full" style={{ backgroundColor: leftoverColor }} aria-hidden />
+              Sobrou
+            </span>
           </div>
         </div>
         <SegmentedControl
@@ -110,7 +125,7 @@ export function CashflowChart({
 
       <div className="h-72 select-none">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={chartData} margin={{ left: 0, right: 10, top: 10 }} {...drag.handlers}>
+          <ComposedChart data={chartData} margin={{ left: 0, right: 10, top: 10 }} {...drag.handlers}>
             <defs>
               <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={POSITIVE} stopOpacity={0.35} />
@@ -134,7 +149,7 @@ export function CashflowChart({
               tick={{ fill: AXIS_COLOR, fontSize: 12 }}
               axisLine={false}
               tickLine={false}
-              tickFormatter={(v) => formatCurrency(Math.abs(v)).replace("R$", "").trim()}
+              tickFormatter={(v) => formatCurrency(v).replace(/R\$\s?/, "")}
               width={70}
             />
             <Tooltip content={<CustomTooltip granularity={granularity} />} />
@@ -162,7 +177,15 @@ export function CashflowChart({
               strokeWidth={2}
               fill="url(#expenseGradient)"
             />
-          </AreaChart>
+            <Line
+              type="monotone"
+              dataKey="leftover"
+              stroke={leftoverColor}
+              strokeWidth={2}
+              dot={{ r: 3, strokeWidth: 0, fill: leftoverColor }}
+              isAnimationActive={false}
+            />
+          </ComposedChart>
         </ResponsiveContainer>
       </div>
     </Card>

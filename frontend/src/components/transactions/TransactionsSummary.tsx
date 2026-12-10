@@ -3,11 +3,11 @@ import { formatCurrency } from "../../lib/format"
 
 /** Somas de todo o filtro (vindas do servidor), não só da página visível. */
 export function TransactionsSummary({
-  totals = { income: 0, expense: 0, transfers: 0 },
+  totals = { income: 0, expense: 0 },
 }: {
-  totals?: { income: number; expense: number; transfers: number }
+  totals?: { income: number; expense: number }
 }) {
-  const { income, expense, transfers } = totals
+  const { income, expense } = totals
 
   return (
     <Card className="flex flex-wrap gap-6">
@@ -37,14 +37,6 @@ export function TransactionsSummary({
           {formatCurrency(income - expense)}
         </p>
       </div>
-      {transfers !== 0 && (
-        <div>
-          <p className="text-xs text-slate-400">Transferências (grupos/ativos)</p>
-          <p className="text-lg font-semibold text-indigo-600 dark:text-indigo-400">
-            {formatCurrency(transfers)}
-          </p>
-        </div>
-      )}
     </Card>
   )
 }

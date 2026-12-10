@@ -58,6 +58,15 @@ export function addDays(day: string, days: number): string {
   return isoDate(new Date(y, m - 1, d + days))
 }
 
+/** Início do mês que contém `day` quando o mês começa no dia `startDay`, `shift` meses antes ou depois. */
+export function monthStartOf(day: string, startDay: number, shift = 0): string {
+  const [y, m, d] = day.split("-").map(Number)
+  return isoDate(new Date(y, (d >= startDay ? m - 1 : m - 2) + shift, startDay))
+}
+
+/** "2026-12-09" → "09/12". */
+export const ddmm = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`
+
 /** "YYYY-MM-DD" + n meses; dia 31 vira o último dia do mês quando ele não existe. */
 export function addMonths(day: string, months: number): string {
   const [y, m, d] = day.split("-").map(Number)

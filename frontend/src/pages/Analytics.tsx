@@ -10,6 +10,9 @@ import { CategoryBreakdownPanel } from "../components/transactions/CategoryBreak
 import { LeftoverChart, type LeftoverPoint } from "../components/analytics/LeftoverChart"
 import { CategoryPeriodChart } from "../components/analytics/CategoryPeriodChart"
 import { WeekdayChart } from "../components/analytics/WeekdayChart"
+import { SpendingChart } from "../components/analytics/SpendingChart"
+import { MonthPaceChart } from "../components/analytics/MonthPaceChart"
+import { DayByDayChart } from "../components/analytics/DayByDayChart"
 import { useAnalytics, useSetLeftover } from "../hooks/useTransactions"
 import { useSettings } from "../hooks/useMe"
 import { formatCurrency, formatDate, formatMonthLabel, isoDate, shiftMonth, todayISO } from "../lib/format"
@@ -160,7 +163,14 @@ export function Analytics() {
   }, [])
   const income = periods.reduce((sum, p) => sum + p.income, 0)
   const expense = periods.reduce((sum, p) => sum + p.expense, 0)
-  const elapsed = Math.max(periods.filter((p) => p.start <= today).length, 1)
+  // Média desde o primeiro período com lançamento (antes disso o app nem era usado) e só dos
+  // já fechados: o atual pela metade puxaria a média para baixo.
+  const used = periods.slice(Math.max(periods.findIndex((p) => p.income || p.expense), 0))
+  const closed = used.filter((p) => p.end < today)
+  const counted = closed.length ? closed : used.filter((p) => p.start <= today)
+  const elapsed = Math.max(counted.length, 1)
+  const averageExpense = counted.reduce((sum, p) => sum + p.expense, 0) / elapsed
+  const skipsCurrent = closed.length > 0 && periods.some((p) => p.start <= today && today <= p.end)
   const peak = periods.reduce<(typeof periods)[number] | null>(
     (best, p) => (p.expense > (best?.expense ?? 0) ? p : best),
     null
@@ -328,8 +338,8 @@ export function Analytics() {
               />
               <Stat
                 label={`Gasto médio por ${unit}`}
-                value={formatCurrency(expense / elapsed)}
-                detail={`em ${elapsed} ${elapsed === 1 ? unit : units}`}
+                value={formatCurrency(averageExpense)}
+                detail={`em ${elapsed} ${elapsed === 1 ? unit : units}${skipsCurrent ? `, sem o ${unit} atual` : ""}`}
               />
               <Stat
                 label={`${unit[0].toUpperCase()}${unit.slice(1)} que mais gastou`}
@@ -357,6 +367,21 @@ export function Analytics() {
               />
               <WeekdayChart weekdays={data.weekdays} />
             </div>
+
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+              <SpendingChart
+                periods={periods}
+                granularity={granularity}
+                average={averageExpense}
+                unit={unit}
+                categories={data.categories}
+                selected={selectedPeriod}
+                onSelect={togglePeriod}
+              />
+              <MonthPaceChart startDay={monthStart} average={granularity === "month" ? averageExpense : 0} />
+            </div>
+
+            <DayByDayChart startDay={monthStart} />
 
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
               <CategoryPeriodChart
