@@ -15,6 +15,7 @@ from app.models.month_leftover import MonthLeftover
 from app.models.playlist import DECLARED_ASSET_TYPES, Playlist
 from app.models.transaction import Transaction
 from app.services.auto_value_service import auto_value_map
+from app.services.balance_service import brl_amount
 
 
 def exclude_asset_moves(query):
@@ -47,7 +48,7 @@ def own_amount():
         .where(LoanRepayment.transaction_id == Transaction.id)
         .scalar_subquery()
     )
-    return Transaction.amount - partners
+    return brl_amount() - partners
 
 
 def month_bounds(month: date):
@@ -116,8 +117,8 @@ def _net_by_playlist_until(cutoff: date):
             Transaction.playlist_id,
             func.sum(
                 case(
-                    (Transaction.type == "expense", Transaction.amount),
-                    else_=-Transaction.amount,
+                    (Transaction.type == "expense", brl_amount()),
+                    else_=-brl_amount(),
                 )
             ),
         )
@@ -133,8 +134,8 @@ def _cash_until(cutoff: date, initial_total: Decimal):
         db.session.query(
             func.sum(
                 case(
-                    (Transaction.type == "income", Transaction.amount),
-                    else_=-Transaction.amount,
+                    (Transaction.type == "income", brl_amount()),
+                    else_=-brl_amount(),
                 )
             )
         )
@@ -170,7 +171,8 @@ def get_net_worth_series(reference: date, granularity: str, playlists: list):
         return {"series": series, "assets": assets, "source": "snapshots"}
 
     count = 12 if granularity == "weekly" else 6
-    initial_total = Decimal(db.session.query(func.sum(Account.initial_balance)).scalar() or 0)
+    # Saldo inicial de conta em outra moeda entra pela cotação de agora (não há outra).
+    initial_total = sum((a.to_brl(a.initial_balance) or Decimal(0) for a in Account.query.all()), Decimal(0))
     # Posição ligada a outra tela não tem histórico próprio: vale o de agora, como o declarado.
     auto = auto_value_map(counting)
 
@@ -407,14 +409,14 @@ def get_analytics(reference: date, granularity: str, start_day: int = 1, start: 
         exclude_asset_moves(
             db.session.query(
                 func.min(Transaction.description),
-                func.sum(Transaction.amount),
+                func.sum(brl_amount()),
                 func.count(Transaction.id),
                 func.max(Transaction.category_id),
             )
         )
         .filter(Transaction.type == "expense", Transaction.date >= start, Transaction.date <= end)
         .group_by(func.lower(Transaction.description))
-        .order_by(func.sum(Transaction.amount).desc())
+        .order_by(func.sum(brl_amount()).desc())
         .limit(8)
         .all()
     )

@@ -4,12 +4,11 @@ from flask import Blueprint, jsonify, request
 from werkzeug.exceptions import BadRequest
 
 from app.extensions import db
-from app.models.account import Account
 from app.models.category import Category
 from app.models.playlist import Playlist
 from app.models.shopping_item import SHOPPING_PRIORITIES, ShoppingItem
 from app.models.transaction import Transaction
-from app.utils.parse import find, iso_date, money, text
+from app.utils.parse import brl_account, find, iso_date, money, text
 
 shopping_items_bp = Blueprint("shopping_items", __name__)
 
@@ -103,7 +102,7 @@ def _launch(item, raw):
     """Lança a compra no caixa: gasto na conta, marcado com o grupo/ativo da lista."""
     if not isinstance(raw, dict):
         raise BadRequest("launch deve ter account_id e amount")
-    account = find(Account, raw.get("account_id"))
+    account = brl_account(raw.get("account_id"))
     if not account:
         raise BadRequest("Informe a conta que pagou")
     category_id = raw.get("category_id")

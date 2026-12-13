@@ -13,7 +13,7 @@ from app.models.transaction import Transaction
 from app.services.auto_value_service import auto_value_map
 from app.services.balance_service import get_balances_by_account, get_playlist_totals
 from app.utils.pagination import paginate
-from app.utils.parse import find, iso_date, money, text
+from app.utils.parse import brl_account, find, iso_date, money, text
 
 snapshots_bp = Blueprint("snapshots", __name__)
 
@@ -168,6 +168,13 @@ def _create_snapshot(payload, forced=False):
             # O saldo naquela data passa a ser o valor registrado. A diferença
             # vira lançamento no Caixa: corrigir o saldo não pode ser invisível.
             diff = value - Decimal(account.initial_balance or 0) - Decimal(moved.get(account.id) or 0)
+            # Conta em outra moeda: `value` veio na moeda dela (o saldo da tela de Contas).
+            if account.currency != "BRL":
+                in_brl = account.to_brl(value)
+                if in_brl is None:
+                    db.session.rollback()
+                    return None, (f"Sem cotação de {account.currency} ainda — confira a internet", 400)
+                native_value, value = value, in_brl.quantize(Decimal("0.01"))
             if diff:
                 db.session.add(
                     Transaction(
@@ -224,16 +231,22 @@ def _current_entries(playlists):
         if playlist.currency != "BRL" and not playlist.auto_source:
             native, value = value, (value * (playlist.rate or 0)).quantize(Decimal("0.01"))
         entries.append(SnapshotEntry(playlist_id=playlist.id, value=value, native_value=native))
-    entries += [
-        SnapshotEntry(account_id=a.id, value=a.initial_balance + balances.get(a.id, 0))
-        for a in Account.query.all()
-    ]
+    for account in Account.query.all():
+        native = account.initial_balance + balances.get(account.id, 0)
+        if account.currency == "BRL":
+            entries.append(SnapshotEntry(account_id=account.id, value=native))
+        else:
+            value = (account.to_brl(native) or Decimal(0)).quantize(Decimal("0.01"))
+            entries.append(SnapshotEntry(account_id=account.id, value=value, native_value=native))
     return entries
 
 
 def _values(entries, ignore=()):
+    # Conta em outra moeda compara na moeda dela: a cotação mudar não é mudança sua.
     return {
-        ("p", e.playlist_id) if e.playlist_id is not None else ("a", e.account_id): Decimal(e.value).quantize(Decimal("0.01"))
+        ("p", e.playlist_id) if e.playlist_id is not None else ("a", e.account_id): Decimal(
+            e.native_value if e.account_id is not None and e.native_value is not None else e.value
+        ).quantize(Decimal("0.01"))
         for e in entries
         if e.playlist_id not in ignore
     }
@@ -333,6 +346,8 @@ def transfer_between(origin, target, raw_amount, when=None, notes=None, descript
         elif kind == "account":
             if ref_id not in accounts:
                 return f"conta {ref_id} não encontrada"
+            if account_rows[ref_id].currency != "BRL":
+                return f"{account_rows[ref_id].name} é em {account_rows[ref_id].currency}: troque pelo Transferir do Caixa"
             accounts[ref_id] += delta
             legs.append(("account", account_rows[ref_id], delta < 0, amount))
         else:
@@ -396,7 +411,7 @@ def settle():
             {"error": "Essa posição vem de outra tela — quite por lá (ex: Empréstimos)"}
         ), 400
 
-    account = find(Account, data.get("to_account_id"))
+    account = brl_account(data.get("to_account_id"))
     if not account:
         return jsonify({"error": "Informe a conta que recebeu o dinheiro"}), 400
 

@@ -1,6 +1,6 @@
 import { Pencil, Trash2 } from "lucide-react"
 import { Card } from "../ui/Card"
-import { formatCurrency } from "../../lib/format"
+import { formatCurrency, formatMoney } from "../../lib/format"
 import { ACCOUNT_TYPE_LABELS } from "../../lib/constants"
 import type { Account } from "../../types"
 
@@ -44,8 +44,13 @@ export function AccountCard({
         </div>
       </div>
       <p className="text-2xl font-semibold text-slate-900 dark:text-white">
-        {formatCurrency(account.balance)}
+        {formatMoney(account.balance, account.currency)}
       </p>
+      {account.currency !== "BRL" && (
+        <p className="text-xs text-slate-400">
+          {account.balance_brl === null ? "sem cotação agora" : `≈ ${formatCurrency(account.balance_brl)} pela cotação de agora`}
+        </p>
+      )}
     </Card>
   )
 }

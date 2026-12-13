@@ -4,11 +4,10 @@ from flask import Blueprint, jsonify, request
 from sqlalchemy.orm import selectinload
 
 from app.extensions import db
-from app.models.account import Account
 from app.models.playlist import Playlist
 from app.models.playlist_expectation import PlaylistExpectation
 from app.models.transaction import Transaction
-from app.utils.parse import find, iso_date, money, text
+from app.utils.parse import brl_account, find, iso_date, money, text
 
 expectations_bp = Blueprint("expectations", __name__)
 
@@ -57,7 +56,7 @@ def create_expectation():
     expected_date = iso_date(data.get("expected_date"), "expected_date")
 
     account_id = data.get("account_id")
-    if account_id and not find(Account, account_id):
+    if account_id and not brl_account(account_id):
         return jsonify({"error": "account_id inválido"}), 400
 
     item = PlaylistExpectation(
@@ -87,7 +86,7 @@ def update_expectation(item_id):
     if "expected_date" in data:
         item.expected_date = iso_date(data["expected_date"], "expected_date")
     if "account_id" in data:
-        if data["account_id"] and not find(Account, data["account_id"]):
+        if data["account_id"] and not brl_account(data["account_id"]):
             return jsonify({"error": "account_id inválido"}), 400
         item.account_id = data["account_id"]
 
@@ -124,7 +123,7 @@ def launch_expectation(item_id):
     next_date = iso_date(data.get("next_date"), "next_date", required=then == "next")
 
     account_id = data.get("account_id") or item.account_id
-    if not account_id or not find(Account, account_id):
+    if not account_id or not brl_account(account_id):
         return jsonify({"error": "account_id inválido"}), 400
 
     amount = money(data.get("amount", item.amount), "amount")

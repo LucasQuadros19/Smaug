@@ -372,11 +372,9 @@ export function Analytics() {
               <SpendingChart
                 periods={periods}
                 granularity={granularity}
-                average={averageExpense}
                 unit={unit}
                 categories={data.categories}
                 selected={selectedPeriod}
-                onSelect={togglePeriod}
               />
               <MonthPaceChart startDay={monthStart} average={granularity === "month" ? averageExpense : 0} />
             </div>

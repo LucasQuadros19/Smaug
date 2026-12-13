@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { marketApi, type TradeInput } from "../api/market"
 import type { MarketKind, MarketRange } from "../types"
 
-export function useMarket() {
+export function useMarket(enabled = true) {
   // O servidor guarda a cotação por 1 minuto; buscar mais que isso não traz nada novo.
-  return useQuery({ queryKey: ["market"], queryFn: marketApi.overview, refetchInterval: 60_000 })
+  return useQuery({ queryKey: ["market"], queryFn: marketApi.overview, refetchInterval: 60_000, enabled })
 }
 
 export function useSymbolHistory(id: number, range: MarketRange) {

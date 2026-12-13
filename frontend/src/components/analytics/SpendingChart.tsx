@@ -1,134 +1,121 @@
-import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { Card } from "../ui/Card"
 import { formatCurrency, todayISO } from "../../lib/format"
-import { AXIS_COLOR, GRID_COLOR, NEGATIVE, analyticsPeriod, analyticsTick } from "../../lib/chartTheme"
+import { analyticsPeriod } from "../../lib/chartTheme"
 import type { AnalyticsGranularity, AnalyticsPeriod, CategoryBreakdown } from "../../types"
 
-function SpendingTooltip({ active, payload, granularity, average, byKey, today }: any) {
-  if (!active || !payload?.length) return null
-  const point: AnalyticsPeriod = payload[0].payload
-  const top = Object.entries(point.categories)
-    .sort((a, b) => b[1].total - a[1].total)
-    .slice(0, 3)
-    .map(([key, totals]) => ({ ...(byKey.get(key) as CategoryBreakdown | undefined), key, total: totals.total }))
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg dark:border-white/10 dark:bg-[#161923]">
-      <p className="mb-1 font-medium text-slate-600 dark:text-slate-300">
-        {analyticsPeriod(point.period, granularity, point)}
-        {point.start <= today && today <= point.end && " · até agora"}
-      </p>
-      <p className="flex justify-between gap-4 text-slate-500 dark:text-slate-400">
-        Gastou <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">{formatCurrency(point.expense)}</span>
-      </p>
-      {average > 0 && point.expense > 0 && (
-        <p className="text-slate-400">
-          {point.expense >= average ? "+" : "−"}
-          {Math.abs(Math.round((point.expense / average - 1) * 100))}% da média
-        </p>
-      )}
-      {top.length > 0 && (
-        <div className="mt-1.5 space-y-0.5 border-t border-slate-100 pt-1.5 dark:border-white/5">
-          {top.map((c) => (
-            <p key={c.key} className="flex justify-between gap-4 text-slate-500 dark:text-slate-400">
-              <span>
-                {c.icon ?? "—"} {c.name ?? "Sem categoria"}
-              </span>
-              <span className="tabular-nums">{formatCurrency(c.total)}</span>
-            </p>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
+const SHOWN = 8
 
-/** Quanto foi embora em cada período, contra a média dos já fechados. */
+/**
+ * Onde o gasto de um período fugiu do normal: cada categoria contra a média dela nos outros
+ * períodos fechados. Diz *por que* o mês foi caro, não só que foi.
+ */
 export function SpendingChart({
   periods,
   granularity,
-  average,
   unit,
   categories,
   selected,
-  onSelect,
 }: {
   periods: AnalyticsPeriod[]
   granularity: AnalyticsGranularity
-  /** O mesmo do card "Gasto médio". */
-  average: number
   unit: string
   categories: CategoryBreakdown[]
+  /** Período clicado nos outros gráficos; sem ele, o último já fechado. */
   selected: string | null
-  onSelect: (period: string) => void
 }) {
   const today = todayISO()
-  const current = periods.find((p) => p.start <= today && today <= p.end)
+  const used = periods.slice(Math.max(periods.findIndex((p) => p.income || p.expense), 0))
+  const closed = used.filter((p) => p.end < today)
+  const focus = used.find((p) => p.period === selected) ?? closed.at(-1)
+  const others = closed.filter((p) => p !== focus)
   // A chave "0" é o que ficou sem categoria, como vem do servidor.
   const byKey = new Map(categories.map((c) => [String(c.category_id ?? 0), c]))
 
+  if (!focus || others.length === 0) {
+    return (
+      <Card>
+        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Quanto gastei fora do normal</h3>
+        <p className="mt-3 text-sm text-slate-400">
+          Precisa de pelo menos dois {unit === "mês" ? "meses" : `${unit}s`} fechados com lançamentos para comparar.
+        </p>
+      </Card>
+    )
+  }
+
+  const average = (key: string) => others.reduce((sum, p) => sum + (p.categories[key]?.total ?? 0), 0) / others.length
+  const keys = new Set([...Object.keys(focus.categories), ...others.flatMap((p) => Object.keys(p.categories))])
+  const rows = [...keys]
+    .map((key) => {
+      const now = focus.categories[key]?.total ?? 0
+      const usual = average(key)
+      return { key, now, usual, diff: now - usual, info: byKey.get(key) }
+    })
+    .filter((r) => Math.abs(r.diff) >= 1)
+    .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))
+    .slice(0, SHOWN)
+  const usualTotal = others.reduce((sum, p) => sum + p.expense, 0) / others.length
+  const diffTotal = focus.expense - usualTotal
+  const scale = Math.max(...rows.map((r) => Math.abs(r.diff)), 1)
+  const running = focus.start <= today && today <= focus.end
+
   return (
     <Card>
-      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Quanto gastei</h3>
-      <p className="mt-1 text-xs text-slate-400">Cada {unit} contra a sua média · clique numa barra para ver as categorias dela</p>
-      <div className="my-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
-        <span>
-          Média por {unit}: <b className="font-semibold text-slate-800 dark:text-slate-100">{formatCurrency(average)}</b>
-        </span>
-        {current && (
-          <span>
-            Até agora: <b className="font-semibold text-slate-800 dark:text-slate-100">{formatCurrency(current.expense)}</b>
-            {average > 0 && ` · ${Math.round((current.expense / average) * 100)}% da média`}
-          </span>
-        )}
+      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Quanto gastei fora do normal</h3>
+      <p className="mt-1 text-xs text-slate-400">
+        {analyticsPeriod(focus.period, granularity, focus)}
+        {running && " (até agora)"} contra a média dos outros {others.length} {others.length === 1 ? unit : unit === "mês" ? "meses" : `${unit}s`} ·
+        clique num período nos outros gráficos para trocar
+      </p>
+
+      <div className="my-3 grid grid-cols-3 gap-2 text-sm">
+        <div className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-white/5">
+          <p className="text-xs text-slate-400">Gastou</p>
+          <p className="font-semibold text-slate-800 dark:text-slate-100">{formatCurrency(focus.expense)}</p>
+        </div>
+        <div className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-white/5">
+          <p className="text-xs text-slate-400">Normal (média)</p>
+          <p className="font-semibold text-slate-800 dark:text-slate-100">{formatCurrency(usualTotal)}</p>
+        </div>
+        <div className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-white/5">
+          <p className="text-xs text-slate-400">Diferença</p>
+          <p className={diffTotal > 0 ? "font-semibold text-rose-600 dark:text-rose-400" : "font-semibold text-emerald-600 dark:text-emerald-400"}>
+            {diffTotal > 0 ? "+" : "−"}
+            {formatCurrency(Math.abs(diffTotal))}
+            {usualTotal > 0 && <span className="text-xs font-normal"> ({Math.round((diffTotal / usualTotal) * 100)}%)</span>}
+          </p>
+        </div>
       </div>
-      <div className="h-64">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={periods}
-            margin={{ left: 0, right: 8, top: 10 }}
-            onClick={(state) => state?.activeLabel != null && onSelect(String(state.activeLabel))}
-            className="cursor-pointer"
-          >
-            <CartesianGrid stroke={GRID_COLOR} strokeOpacity={0.15} vertical={false} />
-            <XAxis
-              dataKey="period"
-              tickFormatter={(p) => analyticsTick(p, granularity)}
-              tick={{ fill: AXIS_COLOR, fontSize: 12 }}
-              axisLine={false}
-              tickLine={false}
-              interval="equidistantPreserveStart"
-              minTickGap={8}
-            />
-            <YAxis
-              tick={{ fill: AXIS_COLOR, fontSize: 12 }}
-              axisLine={false}
-              tickLine={false}
-              tickFormatter={(v) => formatCurrency(v).replace("R$", "").replace(/,00$/, "").trim()}
-              width={70}
-            />
-            <Tooltip
-              content={<SpendingTooltip granularity={granularity} average={average} byKey={byKey} today={today} />}
-              cursor={{ fill: GRID_COLOR, fillOpacity: 0.08 }}
-            />
-            {average > 0 && (
-              <ReferenceLine
-                y={average}
-                stroke={AXIS_COLOR}
-                strokeDasharray="4 4"
-                label={{ value: "média", position: "insideTopLeft", fill: AXIS_COLOR, fontSize: 11 }}
-              />
-            )}
-            <Bar dataKey="expense" maxBarSize={28} radius={[4, 4, 0, 0]} fill={NEGATIVE}>
-              {periods.map((p) => (
-                <Cell
-                  key={p.period}
-                  fillOpacity={(selected && selected !== p.period ? 0.35 : 1) * (p === current ? 0.55 : 1)}
+
+      {rows.length === 0 ? (
+        <p className="text-sm text-slate-400">Nenhuma categoria fugiu da média.</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {rows.map((r) => (
+            <li key={r.key} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-2 text-xs">
+              <span className="truncate text-slate-600 dark:text-slate-300" title={r.info?.name ?? "Sem categoria"}>
+                {r.info?.icon ?? "—"} {r.info?.name ?? "Sem categoria"}
+              </span>
+              {/* Barra a partir do meio: para a direita gastou mais que o normal, para a esquerda menos. */}
+              <span className="relative h-3">
+                <span className="absolute inset-y-0 left-1/2 w-px bg-slate-200 dark:bg-white/10" />
+                <span
+                  className={`absolute inset-y-0 rounded ${r.diff > 0 ? "left-1/2 bg-rose-500/80" : "right-1/2 bg-emerald-500/80"}`}
+                  style={{ width: `${(Math.abs(r.diff) / scale) * 50}%` }}
                 />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
+              </span>
+              <span className="text-right tabular-nums">
+                <b className={r.diff > 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}>
+                  {r.diff > 0 ? "+" : "−"}
+                  {formatCurrency(Math.abs(r.diff))}
+                </b>
+                <span className="block whitespace-nowrap text-[11px] text-slate-400">
+                  {formatCurrency(r.now)} · normal {formatCurrency(r.usual)}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   )
 }

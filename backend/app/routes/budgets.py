@@ -8,6 +8,7 @@ from app.extensions import db
 from app.models.budget import Budget
 from app.models.category import Category
 from app.models.transaction import Transaction
+from app.services.balance_service import brl_amount
 from app.services.history_service import exclude_asset_moves, month_bounds
 from app.utils.parse import find, money
 
@@ -29,7 +30,7 @@ def _spent_by_category(month: date):
     start, end = month_bounds(month)
     rows = (
         exclude_asset_moves(
-            db.session.query(Transaction.category_id, func.sum(Transaction.amount).label("total"))
+            db.session.query(Transaction.category_id, func.sum(brl_amount()).label("total"))
         )
         .filter(
             Transaction.type == "expense",

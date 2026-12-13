@@ -109,7 +109,8 @@ def _transaction_rows():
         .all()
     )
 
-    rows = [["Data", "Descricao", "Tipo", "Valor", "Categoria", "Conta", "Posicao", "Notas"]]
+    # Conta em outra moeda: "Valor" fica na moeda dela; "Valor em R$" pela cotação do dia do lançamento.
+    rows = [["Data", "Descricao", "Tipo", "Valor", "Moeda", "Valor em R$", "Categoria", "Conta", "Posicao", "Notas"]]
     for t in transactions:
         rows.append(
             [
@@ -117,6 +118,8 @@ def _transaction_rows():
                 t.description,
                 "Receita" if t.type == "income" else "Despesa",
                 _money(t.amount),
+                t.account.currency if t.account else "BRL",
+                _money(t.amount * t.rate if t.rate is not None else t.amount),
                 t.category.name if t.category else "",
                 t.account.name if t.account else "",
                 t.playlist.name if t.playlist else "",

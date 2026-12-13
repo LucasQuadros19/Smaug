@@ -16,7 +16,7 @@ from app.routes.shares import limited_view
 from app.services.auto_value_service import auto_value_map
 from app.services.balance_service import get_playlist_totals
 from app.services.rates import CURRENCIES
-from app.utils.parse import color, find, iso_date, money, text
+from app.utils.parse import brl_account, color, find, iso_date, money, text
 
 playlists_bp = Blueprint("playlists", __name__)
 
@@ -232,7 +232,6 @@ def adjust_debt(playlist_id):
     sem conta, só a dívida muda — pago por fora, juros que caíram — e o Caixa fica igual."""
     from datetime import date
 
-    from app.models.account import Account
     from app.routes.snapshots import current_values
 
     playlist = db.get_or_404(Playlist, playlist_id)
@@ -245,7 +244,7 @@ def adjust_debt(playlist_id):
     amount = money(data.get("amount"), "o valor")
     when = iso_date(data.get("date"), "date", required=False) or date.today()
     account_id = data.get("account_id") or None
-    if account_id is not None and not find(Account, account_id):
+    if account_id is not None and not brl_account(account_id):
         return jsonify({"error": "Conta inválida"}), 400
 
     if direction == "pay":

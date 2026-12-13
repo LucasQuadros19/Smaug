@@ -1,5 +1,5 @@
 import { Card } from "../ui/Card"
-import { formatCurrency } from "../../lib/format"
+import { formatCurrency, formatMoney } from "../../lib/format"
 import type { AccountBalance } from "../../types"
 
 export function AccountsOverview({ accounts }: { accounts: AccountBalance[] }) {
@@ -23,8 +23,9 @@ export function AccountsOverview({ accounts }: { accounts: AccountBalance[] }) {
             <div className="min-w-0">
               <p className="truncate text-sm text-slate-600 dark:text-slate-300">{account.name}</p>
               <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                {formatCurrency(account.balance)}
+                {account.currency === "BRL" ? formatCurrency(account.balance) : formatMoney(account.native_balance, account.currency)}
               </p>
+              {account.currency !== "BRL" && <p className="text-[11px] text-slate-400">≈ {formatCurrency(account.balance)}</p>}
             </div>
           </div>
         ))}

@@ -4,6 +4,8 @@ import { Topbar } from "../components/layout/Topbar"
 import { Button } from "../components/ui/Button"
 import { Modal } from "../components/ui/Modal"
 import { TransactionForm } from "../components/transactions/TransactionForm"
+import type { BuyInput } from "../components/transactions/TransferForm"
+import { useMarket, useMarketMutations } from "../hooks/useMarket"
 import { TransactionFilters } from "../components/transactions/TransactionFilters"
 import { TransactionTable } from "../components/transactions/TransactionTable"
 import { TransactionsSummary } from "../components/transactions/TransactionsSummary"
@@ -36,7 +38,14 @@ export function Transactions() {
     filters.start_date || filters.end_date
       ? `de ${filters.start_date ? formatDate(filters.start_date) : "o início"} a ${filters.end_date ? formatDate(filters.end_date) : "hoje"}`
       : "em todo o período"
-  const { create, update, remove } = useTransactionMutations()
+  const { create, update, remove, transfer } = useTransactionMutations()
+  const { addSymbol, addTrade } = useMarketMutations()
+  const { data: market } = useMarket()
+  // Compra pela transferência: cria o código no Mercado na primeira vez e registra a compra saindo da conta.
+  const buy = async ({ symbol_id, create: novo, ...trade }: BuyInput) => {
+    const id = symbol_id ?? (await addSymbol.mutateAsync(novo!)).id
+    await addTrade.mutateAsync({ ...trade, symbol_id: id, side: "buy" })
+  }
   const ask = useConfirm()
   const { settings } = useSettings()
   const [modalOpen, setModalOpen] = useState(false)
@@ -69,7 +78,7 @@ export function Transactions() {
       consequences: [
         `O saldo da conta ${tx.type === "income" ? "diminui" : "aumenta"} ${formatCurrency(tx.amount)}.`,
         ...(tx.origin?.undo ? [tx.origin.undo] : []),
-        ...(tx.transfer ? ["Faz parte de um Aportei/Vendi/Transferir da planilha: a outra ponta sai junto."] : []),
+        ...(tx.transfer ? ["Faz parte de uma transferência (ou de um Aportei/Vendi da planilha): a outra ponta sai junto."] : []),
       ],
       action: () => remove.mutateAsync(tx.id),
       done: "Lançamento excluído",
@@ -86,7 +95,7 @@ export function Transactions() {
         }
       />
       <main className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
-        {dashboard && <WealthOverview summary={dashboard} />}
+        {dashboard && <WealthOverview summary={dashboard} showAccounts market={market} />}
 
         <TransactionFilters filters={filters} onChange={changeFilters} />
 
@@ -138,9 +147,11 @@ export function Transactions() {
         <TransactionForm
           initial={editing}
           onSubmit={handleSubmit}
+          onTransfer={(data) => submit(transfer.mutateAsync(data))}
+          onBuy={(data) => submit(buy(data))}
           onCancel={() => setModalOpen(false)}
           onDelete={editing ? () => { setModalOpen(false); handleDelete(editing) } : undefined}
-          submitting={create.isPending || update.isPending}
+          submitting={create.isPending || update.isPending || transfer.isPending || addSymbol.isPending || addTrade.isPending}
         />
       </Modal>
     </>

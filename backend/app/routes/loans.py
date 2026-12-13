@@ -7,7 +7,7 @@ from werkzeug.exceptions import BadRequest
 
 from app.extensions import db
 from app.models.loan import LOAN_SCHEDULES, LOAN_STATUSES, REPAYMENT_KINDS, Loan, LoanEvent, LoanParticipant, LoanRepayment
-from app.utils.parse import find, iso_date, money, text
+from app.utils.parse import brl_account, find, iso_date, money, text
 
 loans_bp = Blueprint("loans", __name__)
 
@@ -110,7 +110,6 @@ def _set_outflow(loan, raw):
     Vai marcada com a posição ligada aos Empréstimos, se houver: aí é patrimônio
     mudando de forma, não gasto. Sem posição ligada, conta como gasto do mês.
     """
-    from app.models.account import Account
     from app.models.transaction import Transaction
 
     if raw is None:
@@ -122,7 +121,7 @@ def _set_outflow(loan, raw):
         return
     if not isinstance(raw, dict):
         raise BadRequest("outflow deve ter account_id e amount")
-    account = find(Account, raw.get("account_id"))
+    account = brl_account(raw.get("account_id"))
     if not account:
         raise BadRequest("Informe a conta de onde saiu o dinheiro")
     amount = money(raw.get("amount"), "O valor que saiu")
@@ -299,9 +298,8 @@ def _register_repayment(loan, data):
     - Voltou todo o principal: quita.
     - Senão: pagamento parcial; o vencimento não muda e o que faltar fica pendente.
     """
-    from app.models.account import Account
 
-    account = find(Account, data.get("account_id"))
+    account = brl_account(data.get("account_id"))
     if not account:
         return None, ("Informe a conta que recebeu o dinheiro", 400)
 

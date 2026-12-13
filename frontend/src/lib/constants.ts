@@ -1,11 +1,29 @@
 import type { AssetType } from "../types"
 import type { AccountType, Currency, RecurringFrequency } from "../types"
 
-export const CURRENCIES: Record<Currency, string> = {
+/** As moedas que um ativo pode ter (as contas têm a lista delas, ACCOUNT_CURRENCIES). */
+export const CURRENCIES: Partial<Record<Currency, string>> = {
   BRL: "Real (R$)",
   USD: "Dólar (US$)",
   EUR: "Euro (€)",
   BTC: "Bitcoin (BTC)",
+}
+
+/** As moedas que uma conta pode ter (as mesmas do servidor, em rates.py). Cripto fica no Mercado. */
+export const ACCOUNT_CURRENCIES: Record<string, string> = {
+  BRL: "Real",
+  USD: "Dólar americano",
+  EUR: "Euro",
+  GBP: "Libra esterlina",
+  ARS: "Peso argentino",
+  PYG: "Guarani paraguaio",
+  UYU: "Peso uruguaio",
+  CLP: "Peso chileno",
+  CAD: "Dólar canadense",
+  AUD: "Dólar australiano",
+  CHF: "Franco suíço",
+  JPY: "Iene",
+  CNY: "Yuan",
 }
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {

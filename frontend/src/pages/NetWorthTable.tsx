@@ -77,6 +77,8 @@ export function NetWorthTable() {
   const assetPositions = positions.filter((p) => !isPassive(p))
   const liabilities = positions.filter(isPassive)
   const cashAccounts = accounts ?? []
+  // Aportei/Vendi/Transferir da planilha são em reais; conta em outra moeda se troca pelo Caixa.
+  const brlAccounts = cashAccounts.filter((a) => a.currency === "BRL")
   const liabilityTotal = (row: Pick<Snapshot, "positions">) =>
     liabilities
       .filter((p) => p.counts_in_net_worth)
@@ -340,7 +342,7 @@ export function NetWorthTable() {
       >
         <InvestForm
           positions={positions}
-          accounts={cashAccounts}
+          accounts={brlAccounts}
           onSubmit={(data) => submit(invest.mutateAsync(data))}
           onCancel={() => setModal(null)}
           submitting={invest.isPending}
@@ -355,7 +357,7 @@ export function NetWorthTable() {
       >
         <SettleForm
           positions={positions}
-          accounts={cashAccounts}
+          accounts={brlAccounts}
           onSubmit={(data) => submit(settle.mutateAsync(data))}
           onCancel={() => setModal(null)}
           submitting={settle.isPending}
@@ -370,7 +372,7 @@ export function NetWorthTable() {
       >
         <TransferForm
           positions={positions}
-          accounts={cashAccounts}
+          accounts={brlAccounts}
           onSubmit={(data) => submit(transfer.mutateAsync(data))}
           onCancel={() => setModal(null)}
           submitting={transfer.isPending}

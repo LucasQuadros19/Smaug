@@ -13,6 +13,19 @@ export type TransactionInput = {
   notes?: string | null
 }
 
+/** Passar dinheiro de uma conta para outra: não é ganho nem gasto. */
+export type TransferInput = {
+  from_account_id: number
+  to_account_id: number
+  /** O que saiu, na moeda da conta de origem. */
+  amount: number
+  /** Contas em moedas diferentes: o que entrou, na moeda do destino. */
+  received?: number
+  date: string
+  description?: string
+  notes?: string | null
+}
+
 export type TransactionFilters = {
   account_id?: number
   category_id?: number
@@ -34,6 +47,7 @@ export const transactionsApi = {
   update: (id: number, data: Partial<TransactionInput>) =>
     api.put<Transaction>(`/transactions/${id}`, data),
   remove: (id: number) => api.delete(`/transactions/${id}`),
+  transfer: (data: TransferInput) => api.post<void>("/transactions/transfer", data),
   /** `range`: período escolhido por data, no lugar da janela padrão de `ref`. */
   analytics: (granularity: AnalyticsGranularity, ref: string, monthStart: number, range?: DateRange | null) =>
     api.get<Analytics>("/transactions/analytics", {

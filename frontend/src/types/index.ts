@@ -63,7 +63,12 @@ export interface Account {
   name: string
   type: AccountType
   initial_balance: number
+  /** Na moeda da conta. */
   balance: number
+  /** O saldo em reais pela cotação de agora; null sem cotação. */
+  balance_brl: number | null
+  /** BRL, USD, EUR...: saldo e lançamentos ficam nela. */
+  currency: string
   color: string
   created_at: string
 }
@@ -86,7 +91,8 @@ export type AssetType =
   | "property"
   | "other"
 
-export type Currency = "BRL" | "USD" | "EUR" | "BTC"
+/** As moedas com cotação (rates.py): as das contas e o bitcoin. */
+export type Currency = "BRL" | "USD" | "EUR" | "GBP" | "ARS" | "PYG" | "UYU" | "CLP" | "CAD" | "AUD" | "CHF" | "JPY" | "CNY" | "BTC"
 
 export interface Playlist {
   id: number
@@ -168,8 +174,12 @@ export interface Transaction {
   playlist: Playlist | null
   /** Criado por outra tela (empréstimo, Mercado): o valor só muda por lá. Só vem na lista de Transações. */
   origin?: { kind: "loan" | "market"; label: string; link: string; undo?: string } | null
-  /** Parte de um Aportei/Vendi/Transferir da planilha: não é receita nem despesa, e sai junto com a outra ponta. */
+  /** Parte de uma transferência (ou Aportei/Vendi da planilha): não é receita nem despesa, e sai junto com a outra ponta. */
   transfer: boolean
+  /** A moeda da conta: `amount` está nela. */
+  currency: string
+  /** O valor em reais pela cotação do dia do lançamento. */
+  amount_brl: number
   created_at: string
 }
 
@@ -211,6 +221,10 @@ export interface AccountBalance {
   name: string
   color: string
   type: AccountType
+  currency: string
+  /** Na moeda da conta. */
+  native_balance: number
+  /** Em reais: o que soma no patrimônio. */
   balance: number
 }
 

@@ -1,4 +1,6 @@
+import uuid
 from datetime import date
+from decimal import Decimal
 
 from flask import Blueprint, g, jsonify, request
 from sqlalchemy import func, or_
@@ -9,6 +11,7 @@ from app.models.account import Account
 from app.models.category import Category
 from app.models.month_leftover import MonthLeftover
 from app.models.transaction import TRANSACTION_TYPES, Transaction
+from app.services.balance_service import brl_amount
 from app.services.history_service import ANALYTICS_GRANULARITIES, get_analytics
 from app.user_settings import merged as merged_settings
 from app.utils.pagination import paginate
@@ -60,7 +63,7 @@ def _transfer_lock(transaction):
     if transaction.transfer_group is None:
         return None
     return (
-        "Esse lançamento é parte de um Aportei/Vendi/Transferir da planilha: mudar o valor só aqui "
+        "Esse lançamento é parte de uma transferência (ou de um Aportei/Vendi da planilha): mudar o valor só aqui "
         f"desencontraria as duas pontas. Para corrigir, apague (as duas pontas saem juntas) e lance de novo. {_KEEP}"
     )
 
@@ -164,7 +167,7 @@ def list_transactions():
     linked = Transaction.playlist_id.isnot(None)
     totals = {"income": 0.0, "expense": 0.0, "transfers": 0.0}
     for tx_type, in_playlist, total in (
-        _apply_filters(db.session.query(Transaction.type, linked, func.sum(Transaction.amount)))
+        _apply_filters(db.session.query(Transaction.type, linked, func.sum(brl_amount())))
         .group_by(Transaction.type, linked)
         .all()
     ):
@@ -182,13 +185,13 @@ def list_transactions():
                 Category.name,
                 Category.icon,
                 Category.color,
-                func.sum(Transaction.amount).label("total"),
+                func.sum(brl_amount()).label("total"),
                 func.count(Transaction.id).label("count"),
             ).outerjoin(Category, Transaction.category_id == Category.id)
         )
         .filter(Transaction.type == "expense")
         .group_by(Category.id, Category.name, Category.icon, Category.color)
-        .order_by(func.sum(Transaction.amount).desc())
+        .order_by(func.sum(brl_amount()).desc())
         .all()
     )
     result["by_category"] = [
@@ -252,6 +255,75 @@ def set_leftover(month):
         db.session.add(MonthLeftover(month=first_day, amount=amount))
     db.session.commit()
     return "", 204
+
+
+def _money_text(value, currency):
+    """"R$ 5,80", "USD 20,00"; cotação pequena (guarani, iene) com mais casas."""
+    places = 2 if value == 0 or abs(value) >= Decimal("0.1") else 6
+    number = f"{value:,.{places}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"R$ {number}" if currency == "BRL" else f"{currency} {number}"
+
+
+@transactions_bp.post("/transfer")
+def transfer_between_accounts():
+    """Passa dinheiro de uma conta para outra (Pix → Dinheiro) ou troca de moeda (Pix → Dólar, Dólar → Euro).
+
+    Não é ganho nem gasto: as duas pontas ficam ligadas e saem juntas ao apagar. Em moedas diferentes,
+    `amount` é o que saiu (moeda da origem) e `received` o que entrou (moeda do destino): a cotação que
+    você pagou fica na descrição e nas duas pontas, como histórico.
+    """
+    from app.services.rates import rate
+
+    data = request.get_json(silent=True) or {}
+    origin = find(Account, data.get("from_account_id"))
+    target = find(Account, data.get("to_account_id"))
+    if not origin or not target:
+        return jsonify({"error": "Escolha a conta de onde sai e a conta para onde vai"}), 400
+    if origin.id == target.id:
+        return jsonify({"error": "Escolha duas contas diferentes"}), 400
+    amount = money(data.get("amount"), "o valor")
+    when = iso_date(data.get("date"), "date", required=False) or date.today()
+    typed = text(data.get("description"), "description")
+    notes = text(data.get("notes"), "notes") or None
+
+    if origin.currency == target.currency:
+        received = amount
+        description = typed or f"Transferência: {origin.name} → {target.name}"
+        # Mesma moeda: a cotação do dia (se não for real) entra sozinha nas duas pontas.
+        rates = (None, None)
+    else:
+        received = money(data.get("received"), "quanto entrou")
+        origin_rate = rate(origin.currency)
+        if origin_rate is None or rate(target.currency) is None:
+            return jsonify({"error": "Sem cotação agora — confira a internet"}), 400
+        # O que a troca valeu em reais: o lado em reais manda; entre duas moedas de fora, a cotação de agora da origem.
+        in_brl = amount if origin.currency == "BRL" else received if target.currency == "BRL" else amount * origin_rate
+        rates = (
+            None if origin.currency == "BRL" else in_brl / amount,
+            None if target.currency == "BRL" else in_brl / received,
+        )
+        paid = amount / received
+        market = rate(target.currency) / origin_rate
+        details = (
+            f"{_money_text(received, target.currency)} a {_money_text(paid, origin.currency)} cada"
+            + (
+                f" (cotação do dia {_money_text(market, origin.currency)})"
+                if _money_text(market, origin.currency) != _money_text(paid, origin.currency)
+                else ""
+            )
+            + f" · total {_money_text(amount, origin.currency)}"
+        )
+        description = f"{typed} · {details}" if typed else f"Câmbio {origin.name} → {target.name}: {details}"
+
+    group = uuid.uuid4()
+    for account, tx_type, value, quote in ((origin, "expense", amount, rates[0]), (target, "income", received, rates[1])):
+        db.session.add(Transaction(
+            account_id=account.id, description=description[:200], amount=value, type=tx_type, date=when,
+            notes=notes, transfer_group=group, rate=quote,
+        ))
+    db.session.commit()
+    return jsonify({"from_account_id": origin.id, "to_account_id": target.id, "amount": float(amount),
+                    "received": float(received), "description": description[:200]}), 201
 
 
 @transactions_bp.post("")

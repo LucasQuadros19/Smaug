@@ -90,3 +90,37 @@ def test_apagar_compra_desfaz_o_lancamento(client, mercado, make_account, summar
     trade = _comprar(client, weg, 2, 50, account_id=conta.id).get_json()
     client.delete(f"/api/market/trades/{trade['id']}")
     assert summary()["total_balance"] == 1000
+
+
+def test_compra_rapida_pelo_total_pago_em_reais(client, mercado, make_account, summary):
+    """Caixa > Transferir > Comprar: paguei R$ 210 por 4 WEGE3; vale o que o mercado diz hoje."""
+    weg, _ = mercado
+    conta = make_account(initial=1_000)
+    resposta = client.post("/api/market/trades", json={
+        "symbol_id": weg.id, "side": "buy", "quantity": 4, "total": 210, "market_price": 50, "account_id": conta.id,
+        "date": "2026-12-10",
+    })
+    assert resposta.status_code == 201, resposta.get_data(as_text=True)
+    assert resposta.get_json()["price"] == 52.5
+    linha = client.get("/api/transactions").get_json()["items"][0]
+    assert linha["description"] == "Compra 4 WEGE3 a R$ 52,50 cada (cotação do dia R$ 50,00) · total R$ 210,00"
+
+    assert summary()["total_balance"] == 790, "saiu exatamente o que pagou"
+    mes = summary(month="2026-12")
+    assert (mes["month_income"], mes["month_expense"]) == (0, 0), "comprar não é gasto"
+    item = next(s for s in client.get("/api/market").get_json()["symbols"] if s["code"] == "WEGE3")
+    assert (item["holding"]["quantity"], item["holding"]["value_brl"], item["holding"]["cost_brl"]) == (4, 200, 210)
+
+    # Apagar a linha no Caixa desfaz a compra.
+    assert client.delete(f"/api/transactions/{linha['id']}").status_code in (200, 204)
+    assert summary()["total_balance"] == 1_000
+    item = next(s for s in client.get("/api/market").get_json()["symbols"] if s["code"] == "WEGE3")
+    assert not item["holding"] or item["holding"]["quantity"] == 0
+
+
+def test_compra_pelo_preco_escreve_so_o_preco(client, mercado, make_account):
+    weg, _ = mercado
+    conta = make_account(initial=1_000)
+    _comprar(client, weg, 2.5, 40, account_id=conta.id)
+    linha = client.get("/api/transactions").get_json()["items"][0]
+    assert linha["description"] == "Compra 2,5 WEGE3 a R$ 40,00 cada · total R$ 100,00"

@@ -3,7 +3,7 @@ import clsx from "clsx"
 import { Bot, Hand } from "lucide-react"
 import { Button } from "../ui/Button"
 import { Input, Label, Select } from "../ui/Input"
-import { useAccounts } from "../../hooks/useAccounts"
+import { useBrlAccounts } from "../../hooks/useAccounts"
 import { useCategories } from "../../hooks/useCategories"
 import { usePlaylists } from "../../hooks/usePlaylists"
 import { FREQUENCY_LABELS } from "../../lib/constants"
@@ -32,7 +32,7 @@ export function RecurringForm({
   const [nextDueDate, setNextDueDate] = useState(initial?.next_due_date ?? todayISO())
   const [auto, setAuto] = useState(initial?.auto ?? true)
 
-  const { data: accounts } = useAccounts()
+  const { data: accounts } = useBrlAccounts()
   const { data: categories } = useCategories(type)
   const { data: playlists } = usePlaylists()
 

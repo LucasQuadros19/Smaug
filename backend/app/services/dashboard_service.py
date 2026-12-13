@@ -15,7 +15,7 @@ from app.models.playlist import Playlist
 from app.models.playlist_expectation import PlaylistExpectation
 from app.models.transaction import Transaction
 from app.services.auto_value_service import auto_value_map, pending_to_partners
-from app.services.balance_service import get_balances_by_account, get_playlist_totals
+from app.services.balance_service import brl_amount, get_balances_by_account, get_playlist_totals
 from app.services.planning_service import get_alerts, goals_with_progress
 from app.services.history_service import (
     exclude_asset_moves,
@@ -48,16 +48,20 @@ def get_summary(month: date, granularity: str = "monthly", compact: bool = False
 
     accounts = Account.query.all()
     balances = get_balances_by_account()
-    accounts_balance = [
-        {
+    accounts_balance = []
+    for acc in accounts:
+        native = acc.initial_balance + balances.get(acc.id, 0)
+        # `balance` é em reais (é o que soma no patrimônio); conta em outra moeda
+        # leva também o saldo na moeda dela. Sem cotação nenhuma ainda, conta zero.
+        accounts_balance.append({
             "id": acc.id,
             "name": acc.name,
             "color": acc.color,
             "type": acc.type,
-            "balance": float(acc.initial_balance + balances.get(acc.id, 0)),
-        }
-        for acc in accounts
-    ]
+            "currency": acc.currency,
+            "native_balance": float(native),
+            "balance": float(native if acc.currency == "BRL" else acc.to_brl(native) or 0),
+        })
     total_balance = sum(a["balance"] for a in accounts_balance)
 
     month_totals = _totals_for_range(start, end)
@@ -71,7 +75,7 @@ def get_summary(month: date, granularity: str = "monthly", compact: bool = False
         Category.name,
         Category.color,
         Category.icon,
-        func.sum(Transaction.amount).label("total"),
+        func.sum(brl_amount()).label("total"),
     ).join(Transaction, Transaction.category_id == Category.id)
     expenses_by_category = (
         exclude_asset_moves(expenses_by_category_query)
@@ -81,7 +85,7 @@ def get_summary(month: date, granularity: str = "monthly", compact: bool = False
             Transaction.date <= end,
         )
         .group_by(Category.id)
-        .order_by(func.sum(Transaction.amount).desc())
+        .order_by(func.sum(brl_amount()).desc())
         .all()
     )
     expenses_by_category = [
@@ -97,7 +101,7 @@ def get_summary(month: date, granularity: str = "monthly", compact: bool = False
 
     budgets = Budget.query.options(joinedload(Budget.category)).filter_by(month=start).all()
     spent_rows = (
-        exclude_asset_moves(db.session.query(Transaction.category_id, func.sum(Transaction.amount)))
+        exclude_asset_moves(db.session.query(Transaction.category_id, func.sum(brl_amount())))
         .filter(
             Transaction.type == "expense",
             Transaction.date >= start,

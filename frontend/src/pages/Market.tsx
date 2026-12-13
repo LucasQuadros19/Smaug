@@ -9,7 +9,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { PriceChart } from "../components/market/PriceChart"
 import { Change, SymbolRow, type Money } from "../components/market/SymbolRow"
 import { useMarket, useMarketMutations, usePortfolioHistory } from "../hooks/useMarket"
-import { useAccounts } from "../hooks/useAccounts"
+import { useBrlAccounts } from "../hooks/useAccounts"
 import { useSettings } from "../hooks/useMe"
 import { useConfirm } from "../components/ui/ConfirmDialog"
 import { useFormSubmit } from "../hooks/useFormSubmit"
@@ -101,7 +101,7 @@ function TradeForm({
   onCancel: () => void
   submitting: boolean
 }) {
-  const { data: accounts } = useAccounts()
+  const { data: accounts } = useBrlAccounts()
   const [quantity, setQuantity] = useState("")
   const [price, setPrice] = useState(symbol.quote ? String(symbol.quote.price) : "")
   const [date, setDate] = useState(todayISO())

@@ -5,11 +5,10 @@ from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 
 from app.extensions import db
-from app.models.account import Account
 from app.models.recurring import RECURRING_FREQUENCIES, RecurringTransaction
 from app.models.transaction import TRANSACTION_TYPES, Transaction
 from app.services.recurring_service import advance, generate_due_transactions
-from app.utils.parse import find, money, position_error, text
+from app.utils.parse import brl_account, find, money, position_error, text
 
 recurring_bp = Blueprint("recurring", __name__)
 
@@ -43,7 +42,7 @@ def create_recurring():
         return jsonify({"error": "O campo 'description' é obrigatório"}), 400
 
     account_id = data.get("account_id")
-    if not account_id or not find(Account, account_id):
+    if not account_id or not brl_account(account_id):
         return jsonify({"error": "account_id inválido"}), 400
 
     tx_type = data.get("type")
@@ -94,7 +93,7 @@ def update_recurring(item_id):
             return jsonify({"error": "O campo 'description' não pode ser vazio"}), 400
         item.description = description
     if "account_id" in data:
-        if not find(Account, data["account_id"]):
+        if not brl_account(data["account_id"]):
             return jsonify({"error": "account_id inválido"}), 400
         item.account_id = data["account_id"]
     if "category_id" in data:

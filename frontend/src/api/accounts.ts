@@ -6,6 +6,7 @@ export type AccountInput = {
   type: Account["type"]
   initial_balance: number
   color: string
+  currency?: string
 }
 
 export const accountsApi = {

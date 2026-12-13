@@ -14,15 +14,15 @@ from werkzeug.exceptions import BadRequest
 from sqlalchemy.orm import selectinload
 
 from app.extensions import db
-from app.models.account import Account
 from app.models.market import MARKET_KINDS, TRADE_SIDES, MarketSymbol, MarketTrade, holding
 from app.models.transaction import Transaction
 from app.services import market_service
+from app.services.planning_service import _brl
 from app.services.auto_value_service import market_position
 from app.services.market_service import MarketError
 from app.services.rates import rate
 from app.user_settings import merged as merged_settings
-from app.utils.parse import find, iso_date, money, text
+from app.utils.parse import brl_account, find, iso_date, money, text
 
 market_bp = Blueprint("market", __name__)
 
@@ -190,7 +190,9 @@ def add_trade():
     if side not in TRADE_SIDES:
         return jsonify({"error": "side deve ser 'buy' ou 'sell'"}), 400
     quantity = money(data.get("quantity"), "Quantidade")
-    price = money(data.get("price"), "Preço")
+    # `total`: quanto pagou em reais (compra rápida pelo Caixa); o preço por unidade sai dele.
+    total = money(data.get("total"), "o valor pago", required=False)
+    price = None if total else money(data.get("price"), "Preço")
     fees = money(data.get("fees"), "Taxas", allow_zero=True, required=False) or Decimal(0)
     when = iso_date(data.get("date"), "date", required=False) or date.today()
     # Só dá para vender o que já tinha naquela data — senão a posição fica negativa no meio do caminho.
@@ -200,6 +202,8 @@ def add_trade():
     fx = rate(symbol.currency)
     if fx is None:
         return jsonify({"error": f"Sem cotação de {symbol.currency} agora — confira a internet"}), 400
+    if total:
+        price = (total / quantity / fx).quantize(Decimal("0.00000001"))
 
     trade = MarketTrade(
         symbol_id=symbol.id,
@@ -216,16 +220,24 @@ def add_trade():
     position = market_position()
     # Conta é opcional: sem ela, a compra só fica registrada aqui.
     if data.get("account_id"):
-        account = find(Account, data["account_id"])
+        account = brl_account(data["account_id"])
         if not account:
             return jsonify({"error": "Conta não encontrada"}), 400
         verb = "Compra" if side == "buy" else "Venda"
-        gross = quantity * price * fx
+        gross = total or quantity * price * fx
+        # Fica no Caixa como histórico: quanto, a quanto cada um e o total. `market_price` é a cotação que a
+        # tela mostrou; aparece quando o que pagou foi diferente dela (spread, IOF).
+        unit = price * fx
+        market_price = money(data.get("market_price"), "market_price", required=False)
+        description = f"{verb} {f'{quantity.normalize():f}'.replace('.', ',')} {symbol.code} a {_brl(unit)} cada"
+        if market_price and abs(market_price - unit) >= Decimal("0.01"):
+            description += f" (cotação do dia {_brl(market_price)})"
+        description += f" · total {_brl(gross.quantize(Decimal('0.01')))}"
         transaction = Transaction(
             account_id=account.id,
             # O dinheiro só muda de forma (vira ação): não é gasto nem receita.
             playlist_id=position.id,
-            description=f"{verb} {quantity.normalize():f} {symbol.code}",
+            description=description[:200],
             amount=(gross + fees if side == "buy" else gross - fees).quantize(Decimal("0.01")),
             type="expense" if side == "buy" else "income",
             date=when,

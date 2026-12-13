@@ -2,7 +2,7 @@ import { ArrowUpRight, Link2, Pencil, Trash2 } from "lucide-react"
 import { Link } from "react-router-dom"
 import { Card } from "../ui/Card"
 import { Badge } from "../ui/Badge"
-import { formatCurrency, formatDate } from "../../lib/format"
+import { formatCurrency, formatDate, formatMoney } from "../../lib/format"
 import { getAmountColorClass } from "../../lib/transactionDisplay"
 import type { Transaction } from "../../types"
 
@@ -68,7 +68,10 @@ export function TransactionTable({
               <td className="px-5 py-3 text-slate-500 dark:text-slate-400">{formatDate(tx.date)}</td>
               <td className={`px-5 py-3 text-right font-semibold ${getAmountColorClass(tx)}`}>
                 {tx.type === "income" ? "+" : "-"}
-                {formatCurrency(tx.amount)}
+                {tx.currency === "BRL" ? formatCurrency(tx.amount) : formatMoney(tx.amount, tx.currency)}
+                {tx.currency !== "BRL" && (
+                  <span className="block text-[11px] font-normal text-slate-400">≈ {formatCurrency(tx.amount_brl)}</span>
+                )}
               </td>
               <td className="px-5 py-3">
                 <div className="flex justify-end gap-1">

@@ -3,7 +3,7 @@ import { Button } from "../ui/Button"
 import { Input, Label, Select } from "../ui/Input"
 import { Toggle } from "../ui/Toggle"
 import { BusinessDayHint } from "../ui/BusinessDayHint"
-import { useAccounts } from "../../hooks/useAccounts"
+import { useBrlAccounts } from "../../hooks/useAccounts"
 import { useSettings } from "../../hooks/useMe"
 import { addMonths, formatCurrency, formatDate, todayISO } from "../../lib/format"
 import { cents } from "../../lib/loanSplit"
@@ -71,7 +71,7 @@ export function RepaymentForm({
   onCancel: () => void
   submitting: boolean
 }) {
-  const { data: accounts } = useAccounts()
+  const { data: accounts } = useBrlAccounts()
   const next = loan.next_payment
   const hasPartners = loan.participants.some((p) => !p.is_me)
   const noMe = !loan.participants.some((p) => p.is_me) && loan.participants.length > 0

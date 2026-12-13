@@ -6,7 +6,7 @@ import { ColorPicker } from "../ui/ColorPicker"
 import { IconPicker } from "../ui/IconPicker"
 import { Toggle } from "../ui/Toggle"
 import { SegmentedControl } from "../ui/SegmentedControl"
-import { useAccounts } from "../../hooks/useAccounts"
+import { useBrlAccounts } from "../../hooks/useAccounts"
 import { formatCurrency, formatRate, todayISO } from "../../lib/format"
 import { currentNativeValue } from "../../lib/asset"
 import { useRates } from "../../hooks/useDashboard"
@@ -57,7 +57,7 @@ export function AssetForm({
   const [accountId, setAccountId] = useState(0)
   const [date, setDate] = useState(todayISO())
 
-  const { data: accounts } = useAccounts()
+  const { data: accounts } = useBrlAccounts()
   const { data: rates } = useRates()
   const isCreating = !initial
   const value = Number(amount) || 0

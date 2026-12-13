@@ -2,8 +2,9 @@ import { useState } from "react"
 import { Button } from "../ui/Button"
 import { Input, Label } from "../ui/Input"
 import { useAccountsAt } from "../../hooks/useAccounts"
+import { useRates } from "../../hooks/useDashboard"
 import { formatCurrency, formatRate, todayISO } from "../../lib/format"
-import type { Account, CurrentSnapshot, Playlist } from "../../types"
+import type { Account, Currency, CurrentSnapshot, Playlist } from "../../types"
 import type { SnapshotInput } from "../../api/snapshots"
 
 export function SnapshotForm({
@@ -56,7 +57,12 @@ export function SnapshotForm({
 
   const inBrl = (p: Playlist) => (Number(values[`p${p.id}`]) || 0) * (p.rate ?? 0)
   const invested = positions.reduce((sum, p) => sum + inBrl(p), 0)
-  const cash = accounts.reduce((sum, a) => sum + (Number(values[`a${a.id}`]) || 0), 0)
+  // Conta em outra moeda é digitada na moeda dela; o total soma em reais pela cotação de agora.
+  const { data: rates } = useRates()
+  const cash = accounts.reduce(
+    (sum, a) => sum + (Number(values[`a${a.id}`]) || 0) * (a.currency === "BRL" ? 1 : (rates?.[a.currency as Currency]?.rate ?? 0)),
+    0,
+  )
 
   return (
     <form
@@ -147,7 +153,10 @@ export function SnapshotForm({
         <div className="grid grid-cols-2 gap-3">
           {accounts.map((account) => (
             <div key={account.id}>
-              <Label>{account.name}</Label>
+              <Label>
+                {account.name}
+                {account.currency !== "BRL" && ` (${account.currency})`}
+              </Label>
               <Input
                 type="number"
                 step="0.01"

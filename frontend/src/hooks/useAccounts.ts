@@ -5,6 +5,15 @@ export function useAccounts() {
   return useQuery({ queryKey: ["accounts"], queryFn: () => accountsApi.list() })
 }
 
+/** Só as contas em reais: empréstimo, Mercado, planilha, recorrente... contam em reais. */
+export function useBrlAccounts() {
+  return useQuery({
+    queryKey: ["accounts"],
+    queryFn: () => accountsApi.list(),
+    select: (list) => list.filter((a) => a.currency === "BRL"),
+  })
+}
+
 /** Saldo de cada conta no fim do dia `date`. */
 export function useAccountsAt(date: string) {
   return useQuery({ queryKey: ["accounts", "as_of", date], queryFn: () => accountsApi.list(date), enabled: Boolean(date) })

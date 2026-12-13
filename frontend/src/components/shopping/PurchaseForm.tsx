@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Button } from "../ui/Button"
 import { Input, Label, Select } from "../ui/Input"
-import { useAccounts } from "../../hooks/useAccounts"
+import { useBrlAccounts } from "../../hooks/useAccounts"
 import { useCategories } from "../../hooks/useCategories"
 import { todayISO } from "../../lib/format"
 import type { ShoppingItem } from "../../types"
@@ -19,7 +19,7 @@ export function PurchaseForm({
   onCancel: () => void
   submitting: boolean
 }) {
-  const { data: accounts } = useAccounts()
+  const { data: accounts } = useBrlAccounts()
   const { data: categories } = useCategories("expense")
   const [accountId, setAccountId] = useState(0)
   const [amount, setAmount] = useState(item.amount != null ? String(item.amount) : "")

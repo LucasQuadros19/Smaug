@@ -6,9 +6,12 @@ import { Input, Label, Select } from "../ui/Input"
 import { useAccounts } from "../../hooks/useAccounts"
 import { useCategories } from "../../hooks/useCategories"
 import { usePlaylists } from "../../hooks/usePlaylists"
-import { isoDate, todayISO } from "../../lib/format"
-import type { Transaction, TransactionType } from "../../types"
-import type { TransactionInput } from "../../api/transactions"
+import { useRates } from "../../hooks/useDashboard"
+import { formatCurrency, formatMoney, isoDate, todayISO } from "../../lib/format"
+import { ACCOUNT_CURRENCIES } from "../../lib/constants"
+import type { Currency, Transaction, TransactionType } from "../../types"
+import type { TransactionInput, TransferInput } from "../../api/transactions"
+import { TransferForm, type BuyInput } from "./TransferForm"
 
 const LAST_ACCOUNT = "smaug:ultima-conta"
 // As primeiras da ordem escolhida em Categorias; o resto abre em "outras".
@@ -36,6 +39,8 @@ export function TransactionForm({
   initial,
   lockedPlaylistId,
   onSubmit,
+  onTransfer,
+  onBuy,
   onCancel,
   onDelete,
   submitting,
@@ -43,6 +48,9 @@ export function TransactionForm({
   initial?: Transaction
   lockedPlaylistId?: number
   onSubmit: (data: TransactionInput) => void
+  /** Com isso, um lançamento novo ganha "Transferir": entre contas e, com `onBuy`, comprar dólar, bitcoin... */
+  onTransfer?: (data: TransferInput) => void
+  onBuy?: (data: BuyInput) => void
   onCancel: () => void
   onDelete?: () => void
   submitting: boolean
@@ -58,6 +66,8 @@ export function TransactionForm({
   )
   const [date, setDate] = useState(initial?.date ?? todayISO())
   const [notes, setNotes] = useState(initial?.notes ?? "")
+  const [transfer, setTransfer] = useState(false)
+  const canTransfer = Boolean(onTransfer) && !initial && !lockedPlaylistId
 
   const { data: accounts } = useAccounts()
   const { data: categories } = useCategories(type)
@@ -72,6 +82,17 @@ export function TransactionForm({
       : accounts?.length === 1
         ? accounts[0].id
         : 0
+
+  // Conta em outra moeda: o valor vai na moeda dela e conta em reais pela cotação do dia.
+  const currency = accounts?.find((a) => a.id === account)?.currency ?? "BRL"
+  const { data: rates } = useRates()
+  const rate = rates?.[currency as Currency]?.rate
+  // Digitar em outra moeda (preço em dólar pago no cartão em reais): converte para a moeda da conta.
+  const [typedIn, setTypedIn] = useState<string | null>(null)
+  const typing = typedIn ?? currency
+  const rateOf = (code: string) => (code === "BRL" ? 1 : rates?.[code as Currency]?.rate)
+  const factor = typing === currency ? 1 : (rateOf(typing) ?? NaN) / (rateOf(currency) ?? NaN)
+  const converted = Math.round(Number(amount) * factor * 100) / 100
 
   const categoryList = categories ?? []
   const selectedIndex = categoryList.findIndex((c) => c.id === categoryId)
@@ -114,6 +135,60 @@ export function TransactionForm({
     { label: "Ontem", value: yesterdayISO() },
   ]
 
+  const toggle = (
+    <div className={clsx("grid gap-2 rounded-xl bg-slate-100 p-1 dark:bg-white/5", canTransfer ? "grid-cols-3" : "grid-cols-2")}>
+      {(["expense", "income"] as const).map((t) => (
+        <button
+          key={t}
+          type="button"
+          onClick={() => {
+            setTransfer(false)
+            setType(t)
+            setCategoryId(null)
+            setShowAllCategories(false)
+          }}
+          className={clsx(
+            "rounded-lg py-2 text-sm font-medium transition-colors",
+            !transfer && type === t
+              ? t === "expense"
+                ? "bg-rose-500 text-white"
+                : "bg-emerald-500 text-white"
+              : "text-slate-500 dark:text-slate-400"
+          )}
+        >
+          {rotulo(t)}
+        </button>
+      ))}
+      {canTransfer && (
+        <button
+          type="button"
+          onClick={() => setTransfer(true)}
+          className={clsx(
+            "rounded-lg py-2 text-sm font-medium transition-colors",
+            transfer ? "bg-indigo-500 text-white" : "text-slate-500 dark:text-slate-400"
+          )}
+        >
+          Transferir
+        </button>
+      )}
+    </div>
+  )
+
+  if (transfer && onTransfer) {
+    return (
+      <div className="space-y-4">
+        {toggle}
+        <TransferForm
+          defaultFrom={account}
+          onTransfer={onTransfer}
+          onBuy={onBuy}
+          onCancel={onCancel}
+          submitting={submitting}
+        />
+      </div>
+    )
+  }
+
   return (
     <form
       onSubmit={(e) => {
@@ -127,49 +202,45 @@ export function TransactionForm({
         }
         onSubmit({
           description,
-          amount: Number(amount),
+          amount: converted,
           type,
           // 0 = sem conta: só a saída forçada da planilha, que continua assim.
           account_id: account || null,
           category_id: categoryId,
           playlist_id: playlistId,
           date,
-          notes: notes || null,
+          // O valor como foi digitado fica anotado: é o histórico da compra em dólar.
+          notes:
+            [notes, typing !== currency && `Digitado: ${formatMoney(Number(amount), typing)} a ${formatMoney(factor, currency)}`]
+              .filter(Boolean)
+              .join(" · ") || null,
         })
       }}
       className="space-y-4"
     >
-      <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-white/5">
-        {(["expense", "income"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => {
-              setType(t)
-              setCategoryId(null)
-              setShowAllCategories(false)
-            }}
-            className={clsx(
-              "rounded-lg py-2 text-sm font-medium transition-colors",
-              type === t
-                ? t === "expense"
-                  ? "bg-rose-500 text-white"
-                  : "bg-emerald-500 text-white"
-                : "text-slate-500 dark:text-slate-400"
-            )}
-          >
-            {rotulo(t)}
-          </button>
-        ))}
-      </div>
+      {toggle}
       {explicacao && <p className="-mt-2 text-xs text-slate-400">{explicacao}</p>}
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <Label htmlFor="tx-amount">Valor</Label>
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="tx-amount">Valor</Label>
+            <select
+              aria-label="Moeda em que você digita"
+              value={typing}
+              onChange={(e) => setTypedIn(e.target.value === currency ? null : e.target.value)}
+              className="mb-1.5 rounded-md bg-transparent text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+            >
+              {[currency, ...Object.keys(ACCOUNT_CURRENCIES).filter((c) => c !== currency)].map((code) => (
+                <option key={code} value={code}>
+                  {code === currency ? `em ${code} (da conta)` : `digitar em ${code}`}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="relative">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">
-              R$
+              {typing === "BRL" ? "R$" : typing}
             </span>
             <Input
               id="tx-amount"
@@ -180,10 +251,22 @@ export function TransactionForm({
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               autoFocus={!initial}
-              className="pl-9 text-lg! font-semibold"
+              className={clsx(typing === "BRL" ? "pl-9" : "pl-12", "text-lg! font-semibold")}
               required
             />
           </div>
+          {typing !== currency && Number(amount) > 0 && (
+            <p className="mt-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              {Number.isFinite(converted)
+                ? `= ${formatMoney(converted, currency)} · 1 ${typing} = ${formatMoney(factor, currency)}`
+                : "sem cotação agora"}
+            </p>
+          )}
+          {typing === currency && currency !== "BRL" && Number(amount) > 0 && (
+            <p className="mt-1 text-[11px] text-slate-400">
+              {rate ? `≈ ${formatCurrency(Number(amount) * rate)} pela cotação de hoje` : "sem cotação agora"}
+            </p>
+          )}
         </div>
         <div>
           <Label htmlFor="tx-date">Data</Label>

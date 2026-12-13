@@ -3,7 +3,7 @@ import { Button } from "../ui/Button"
 import { Input, Label, Select } from "../ui/Input"
 import { SegmentedControl } from "../ui/SegmentedControl"
 import { BusinessDayHint } from "../ui/BusinessDayHint"
-import { useAccounts } from "../../hooks/useAccounts"
+import { useBrlAccounts } from "../../hooks/useAccounts"
 import { addMonths, formatCurrency, todayISO } from "../../lib/format"
 import type { PlaylistExpectation } from "../../types"
 import type { LaunchExpectationInput } from "../../api/expectations"
@@ -26,7 +26,7 @@ export function LaunchExpectationForm({
   const [then, setThen] = useState<Then>("next")
   const [nextDate, setNextDate] = useState(addMonths(expectation.expected_date, 1))
 
-  const { data: accounts } = useAccounts()
+  const { data: accounts } = useBrlAccounts()
   const received = Number(amount) || 0
   const partial = received > 0 && received < expectation.amount
   // Chegou menos que o esperado: o natural é o resto continuar esperado.

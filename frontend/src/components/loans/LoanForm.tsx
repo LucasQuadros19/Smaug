@@ -7,7 +7,7 @@ import { SegmentedControl } from "../ui/SegmentedControl"
 import { Toggle } from "../ui/Toggle"
 import { LoanBars } from "./LoanBars"
 import { BusinessDayHint } from "../ui/BusinessDayHint"
-import { useAccounts } from "../../hooks/useAccounts"
+import { useBrlAccounts } from "../../hooks/useAccounts"
 import { useSettings } from "../../hooks/useMe"
 import { usePlaylists } from "../../hooks/usePlaylists"
 import { addDays, addMonths, formatCurrency, todayISO } from "../../lib/format"
@@ -67,7 +67,7 @@ export function LoanForm({
   const [commissionTo, setCommissionTo] = useState(Math.max(savedCommission, 0))
 
   const { settings } = useSettings()
-  const { data: accounts } = useAccounts()
+  const { data: accounts } = useBrlAccounts()
   const { data: playlists } = usePlaylists()
   const loansPosition = playlists?.find((p) => p.auto_source === "loans")
   const [borrower, setBorrower] = useState(initial?.borrower ?? "")

@@ -64,6 +64,23 @@ def find(model, value):
     return db.session.get(model, value)
 
 
+def brl_account(value):
+    """A conta com esse id, só se for em reais. None se não existe.
+
+    Empréstimo, Mercado, planilha, recorrente... contam em reais: um valor em reais
+    numa conta em dólar viraria dólar. Conta em outra moeda se usa no Caixa.
+    """
+    from app.models.account import Account
+
+    account = find(Account, value)
+    if account and account.currency != "BRL":
+        raise BadRequest(
+            f"{account.name} é em {account.currency}: aqui só conta em reais. "
+            "Passe o dinheiro para uma conta em reais pelo Transferir do Caixa."
+        )
+    return account
+
+
 def position_error(playlist_id):
     """Por que um lançamento digitado não pode ir para essa posição; None se pode.
 

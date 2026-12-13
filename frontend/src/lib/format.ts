@@ -36,6 +36,13 @@ export function formatMoney(value: number, currency: string = "BRL"): string {
   }).format(value)
 }
 
+/** Quantidade de moeda ou cripto: "US$ 20,00", "0,001 BTC". Cripto não tem código ISO: vai com o código no fim. */
+export function formatUnits(value: number, code: string, kind: string): string {
+  if (kind === "currency") return formatMoney(value, code)
+  if (hideValues) return `••• ${code}`
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 8 })} ${code}`
+}
+
 export function formatDate(value: string): string {
   const [year, month, day] = value.split("-")
   return `${day}/${month}/${year}`

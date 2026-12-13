@@ -2,6 +2,8 @@ from flask import Blueprint, jsonify, request
 
 from app.extensions import db
 from app.models.account import ACCOUNT_TYPES, Account
+from app.models.transaction import Transaction
+from app.services.rates import ACCOUNT_CURRENCIES
 from app.routes.shares import limited_view
 from app.services.balance_service import get_balances_by_account
 from app.utils.parse import color, iso_date, money, text
@@ -35,9 +37,14 @@ def create_account():
     if account_type not in ACCOUNT_TYPES:
         return jsonify({"error": f"type deve ser um de {ACCOUNT_TYPES}"}), 400
 
+    currency = data.get("currency") or "BRL"
+    if currency not in ACCOUNT_CURRENCIES:
+        return jsonify({"error": f"currency deve ser um de {ACCOUNT_CURRENCIES}"}), 400
+
     account = Account(
         name=name,
         type=account_type,
+        currency=currency,
         initial_balance=money(data.get("initial_balance"), "initial_balance", allow_negative=True, required=False) or 0,
         color=color(data.get("color"), "#6366f1"),
     )
@@ -66,6 +73,13 @@ def update_account(account_id):
         )
     if "color" in data:
         account.color = color(data["color"], account.color)
+    if "currency" in data and data["currency"] != account.currency:
+        if data["currency"] not in ACCOUNT_CURRENCIES:
+            return jsonify({"error": f"currency deve ser um de {ACCOUNT_CURRENCIES}"}), 400
+        # Os lançamentos estão na moeda de antes: trocar mudaria o valor de todos eles.
+        if Transaction.query.filter_by(account_id=account.id).first():
+            return jsonify({"error": "Essa conta já tem lançamentos: para outra moeda, crie uma conta nova"}), 400
+        account.currency = data["currency"]
 
     db.session.commit()
     balances = get_balances_by_account()

@@ -5,6 +5,7 @@ Busca na AwesomeAPI no máximo uma vez por minuto e guarda a última cotação e
 """
 
 import json
+import threading
 import time
 import urllib.request
 from decimal import Decimal
@@ -12,12 +13,30 @@ from pathlib import Path
 
 from flask import current_app
 
-CURRENCIES = ("BRL", "USD", "EUR", "BTC")
+# Moedas que uma conta pode ter (dinheiro de verdade, 2 casas). Cripto fica no Mercado ou num ativo.
+CURRENCY_NAMES = {
+    "BRL": "Real",
+    "USD": "Dólar americano",
+    "EUR": "Euro",
+    "GBP": "Libra esterlina",
+    "ARS": "Peso argentino",
+    "PYG": "Guarani paraguaio",
+    "UYU": "Peso uruguaio",
+    "CLP": "Peso chileno",
+    "CAD": "Dólar canadense",
+    "AUD": "Dólar australiano",
+    "CHF": "Franco suíço",
+    "JPY": "Iene",
+    "CNY": "Yuan",
+}
+ACCOUNT_CURRENCIES = tuple(CURRENCY_NAMES)
+CURRENCIES = (*ACCOUNT_CURRENCIES, "BTC")
 _URL = "https://economia.awesomeapi.com.br/json/last/" + ",".join(
     f"{c}-BRL" for c in CURRENCIES if c != "BRL"
 )
 _TTL_SECONDS = 60
-_cache = {"at": float("-inf"), "rates": {}}  # {"USD": {"rate": "4.99", "updated_at": "..."}}
+_cache = {"at": float("-inf"), "rates": {}}
+_lock = threading.Lock()  # {"USD": {"rate": "4.99", "updated_at": "..."}}
 
 
 def _file() -> Path:
@@ -34,15 +53,19 @@ def _fetch() -> dict:
 def get_rates() -> dict:
     """{moeda: {"rate": Decimal, "updated_at": str | None}}. BRL vale sempre 1."""
     if time.monotonic() - _cache["at"] > _TTL_SECONDS:
-        # Marca antes de buscar: sem internet, tenta de novo só no próximo minuto.
-        _cache["at"] = time.monotonic()
-        try:
-            _cache["rates"] = _fetch()
-            _file().parent.mkdir(parents=True, exist_ok=True)
-            _file().write_text(json.dumps(_cache["rates"]))
-        except (OSError, ValueError, KeyError):
-            if not _cache["rates"] and _file().exists():
-                _cache["rates"] = json.loads(_file().read_text())
+        # Uma busca por vez: quem chega durante a primeira espera por ela em vez de
+        # ler a lista ainda vazia (conta em dólar valia zero no Caixa).
+        with _lock:
+            if time.monotonic() - _cache["at"] > _TTL_SECONDS:
+                try:
+                    _cache["rates"] = _fetch()
+                    _file().parent.mkdir(parents=True, exist_ok=True)
+                    _file().write_text(json.dumps(_cache["rates"]))
+                except (OSError, ValueError, KeyError):
+                    if not _cache["rates"] and _file().exists():
+                        _cache["rates"] = json.loads(_file().read_text())
+                # Sem internet, tenta de novo só no próximo minuto.
+                _cache["at"] = time.monotonic()
 
     rates = {"BRL": {"rate": Decimal(1), "updated_at": None}}
     for code, entry in _cache["rates"].items():

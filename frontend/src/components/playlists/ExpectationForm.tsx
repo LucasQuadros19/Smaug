@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Button } from "../ui/Button"
 import { Input, Label, Select } from "../ui/Input"
-import { useAccounts } from "../../hooks/useAccounts"
+import { useBrlAccounts } from "../../hooks/useAccounts"
 import type { ExpectationInput } from "../../api/expectations"
 
 export function ExpectationForm({
@@ -18,7 +18,7 @@ export function ExpectationForm({
   const [expectedDate, setExpectedDate] = useState("")
   const [accountId, setAccountId] = useState<number | null>(null)
 
-  const { data: accounts } = useAccounts()
+  const { data: accounts } = useBrlAccounts()
 
   return (
     <form

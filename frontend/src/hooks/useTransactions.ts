@@ -1,6 +1,6 @@
 import type { DateRange } from "../lib/chartRange"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { transactionsApi, type TransactionFilters, type TransactionInput } from "../api/transactions"
+import { transactionsApi, type TransactionFilters, type TransactionInput, type TransferInput } from "../api/transactions"
 import { toast, toastError } from "../lib/toast"
 import type { AnalyticsGranularity } from "../types"
 
@@ -57,6 +57,10 @@ export function useTransactionMutations() {
     mutationFn: (id: number) => transactionsApi.remove(id),
     onSuccess: invalidate,
   })
+  const transfer = useMutation({
+    mutationFn: (data: TransferInput) => transactionsApi.transfer(data),
+    onSuccess: invalidate,
+  })
 
-  return { create, update, remove }
+  return { create, update, remove, transfer }
 }

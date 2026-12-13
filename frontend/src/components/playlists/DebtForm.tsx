@@ -3,7 +3,7 @@ import clsx from "clsx"
 import { Button } from "../ui/Button"
 import { Input, Label, Select } from "../ui/Input"
 import { Toggle } from "../ui/Toggle"
-import { useAccounts } from "../../hooks/useAccounts"
+import { useBrlAccounts } from "../../hooks/useAccounts"
 import { formatCurrency, todayISO } from "../../lib/format"
 import type { DebtInput } from "../../api/playlists"
 
@@ -28,7 +28,7 @@ export function DebtForm({
   const [description, setDescription] = useState("")
   const [withCash, setWithCash] = useState(false)
   const [accountId, setAccountId] = useState(0)
-  const { data: accounts } = useAccounts()
+  const { data: accounts } = useBrlAccounts()
   const account = accountId || (accounts?.length === 1 ? accounts[0].id : 0)
   const paying = direction === "pay"
   const value = Number(amount) || 0
